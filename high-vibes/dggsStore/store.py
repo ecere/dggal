@@ -740,6 +740,7 @@ class DGGSDataStore:
             fid = int(v)
             cur.execute("UPDATE attr_seq SET value = ? WHERE name = 'feature_id'", (v + 1,))
             conn.commit()
+            feat["id"] = fid  # keep allocated id on the feature so geometry (wkbc) and attributes stay linked
          props = feat.get("properties", {}) or {}
          row = {"feature_id": int(fid)}
          for k, t in keys.items():

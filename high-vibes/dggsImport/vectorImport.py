@@ -14,7 +14,7 @@ import os
 import json
 import gzip
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import shapely
 from shapely.geometry import shape
 import ubjson

@@ -1,6 +1,6 @@
 from dggal import *
 from .distance import distance5x6, move5x6
-from typing import Any, Dict, List, Tuple, Sequence
+from typing import Any, Dict, List, Tuple, Sequence, Optional
 import math
 from enum import IntEnum
 
