@@ -931,14 +931,14 @@ void ::addIntermediatePointsNoAlloc(Pointd * points, uint * count, const Pointd 
       bool nTopLeftOfP = (next.x < p.x - e && p.x - next.x < 3) || next.x - p.x > 3;
       bool nBottomRightOfP = (next.y > p.y && next.y - p.y < 3) || p.y - next.y > 3;
       bool nBottomLeftOfP = (next.y < p.y - e && p.y - next.y < 3) || next.y - p.y > 3;
-      bool atTopDentCrossingRight    = cpx2 != cpx1 && p.x > p.y && nTopRightOfP && (cpx1 != cnx1);
+      bool atTopDentCrossingRight    = cpx2 != cpx1 && p.x > p.y && nTopRightOfP && (cpx2 != cnx1);
       bool atTopDentCrossingLeft     = cpy2 != cpy1 && p.x > p.y && nTopLeftOfP  && (cpy1 != cny1);
       bool atBottomDentCrossingLeft  = cpx2 != cpx1 && p.y > p.x + 1 && nBottomLeftOfP && (cpx1 != cnx1);
-      bool atBottomDentCrossingRight = cpy2 != cpy1 && p.y > p.x + 1 && nBottomRightOfP && (cpy1 != cny1);
-      bool nextAtTopDentCrossingRight    = cnx2 != cnx1 && next.x > next.y && nTopLeftOfP  && (cpx1 != cnx1);
+      bool atBottomDentCrossingRight = cpy2 != cpy1 && p.y > p.x + 1 && nBottomRightOfP && (cpy2 != cny1);
+      bool nextAtTopDentCrossingRight    = cnx2 != cnx1 && next.x > next.y && nTopLeftOfP  && (cpx1 != cnx2);
       bool nextAtTopDentCrossingLeft     = cny2 != cny1 && next.x > next.y && nTopRightOfP && (cpy1 != cny1);
       bool nextAtBottomDentCrossingLeft  = cnx2 != cnx1 && next.y > next.x + 1 && nBottomRightOfP && (cpx1 != cnx1);
-      bool nextAtBottomDentCrossingRight = cny2 != cny1 && next.y > next.x + 1 && nBottomLeftOfP  && (cpy1 != cny1);
+      bool nextAtBottomDentCrossingRight = cny2 != cny1 && next.y > next.x + 1 && nBottomLeftOfP  && (cpy1 != cny2);
 
       int cpx, cpy, cnx, cny;
       // int k;

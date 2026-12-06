@@ -1418,9 +1418,9 @@ private:
       {
          int cx = Min(4, (int)(c.x + 1E-11)), cy = Min(5, (int)(c.y + 1E-11));  // Coordinate of root rhombus
          uint root = cx + cy;
-         double lOffset = 1E-6 * d;
-         uint64 x = (uint64)((c.x - cx) * p + lOffset /*1E-6 /*11*/); // Row and Column within root rhombus
-         uint64 y = (uint64)((c.y - cy) * p + lOffset /*1E-6 /*11*/);
+         double lOffset = Max(1E-11, 1E-13 * p);
+         uint64 x = (uint64)((c.x - cx) * p + lOffset); // Row and Column within root rhombus
+         uint64 y = (uint64)((c.y - cy) * p + lOffset);
          uint64 rix;
          double xd, yd;
          uint sh;
@@ -1438,8 +1438,8 @@ private:
                // This is crossing a Southern interruption to the right
                c.y = cy + (cx + 1) - c.x;
                c.x = cx + 1;
-               x = (uint64)((c.x - cx) * p + lOffset /*1E-6 /*11*/);
-               y = (uint64)((c.y - cy) * p + lOffset /*1E-6 /*11*/);
+               x = (uint64)((c.x - cx) * p + lOffset);
+               y = (uint64)((c.y - cy) * p + lOffset);
             }
             cy++;
             root++;
@@ -1447,12 +1447,15 @@ private:
             {
                cx -= 5;
                cy -= 5;
+               c.x -= 5;
+               c.y -= 5;
                root = 0;
             }
             if(!crossing)
+            {
                y -= p;
-            c.x = cx + (double)x / p;
-            c.y = cy + (double)y / p;
+               c.y = cy;
+            }
          }
          if(x == p) // REVIEW: IVEA3H B4-6-A
          {
@@ -1466,8 +1469,8 @@ private:
                // This is crossing a Nothern interruption to the right
                c.x = cx + (cy + 1) - c.y;
                c.y = cy;
-               x = (uint64)((c.x - cx) * p + lOffset /*1E-6 /*11*/);
-               y = (uint64)((c.y - cy) * p + lOffset /*1E-6 /*11*/);
+               x = (uint64)((c.x - cx) * p + lOffset);
+               y = (uint64)((c.y - cy) * p + lOffset);
                cy++;
                root++;
             }
@@ -1478,13 +1481,16 @@ private:
             {
                cx -= 5;
                cy -= 5;
+               c.x -= 5;
+               c.y -= 5;
                root = 0;
             }
 
             if(!crossing)
+            {
                x -= p;
-            c.x = cx + (double)x / p;
-            c.y = cy + (double)y / p;
+               c.x = x;
+            }
          }
 
          // REVIEW: This previous attempt at handling interruptions was not handling all cases
