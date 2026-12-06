@@ -305,6 +305,7 @@ public class HEALPix_NUNIQ : HEALPix
             nativeZones[i] = nuZone.hpZone;
          }
          HEALPix::compactZones(nativeZones);
+         zones.size = count = nativeZones.count;
          for(i = 0; i < count; i++)
          {
             HPZone nativeZone = (HPZone)nativeZones[i];
