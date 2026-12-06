@@ -146,6 +146,12 @@ export class DGGRS {
   delete(): void
 }
 
+export interface DGGALModuleOptions {
+  locateFile?: (filename: string, prefix: string) => string
+  wasmBinary?: ArrayBuffer | Uint8Array
+  [key: string]: unknown
+}
+
 // Main entry point
 // Use `const dggal = await DGGAL.init()`, then `dggal.createDGGRS()`
 export class DGGAL {
@@ -161,7 +167,7 @@ export class DGGAL {
   static CRS(registry: CRSRegistry, code: number, h: boolean): CRS
 
   // Initialize the WASM module and return the API handle
-  static init(): Promise<DGGAL>
+  static init(moduleArg?: DGGALModuleOptions): Promise<DGGAL>
 
   // Create a DGGRS instance by name
   createDGGRS(name: string): DGGRS

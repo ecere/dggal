@@ -519,8 +519,8 @@ export class DGGAL {
     this.modulePtr = modulePtr;
   }
 
-  static async init() {
-    const module = await dggalFactory();
+  static async init(moduleArg) {
+    const module = await dggalFactory(moduleArg);
     const modulePtr = module._DGGAL_init();
     return new DGGAL(module, modulePtr);
   }
