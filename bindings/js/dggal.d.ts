@@ -119,8 +119,8 @@ export class DGGRS {
   // Indexed sub-zones
   getFirstSubZone(parent: DGGRSZone, relativeDepth: number): DGGRSZone
   getIndexMaxDepth(): number
-  getSubZoneAtIndex(parent: DGGRSZone, relativeDepth: number, index: number): DGGRSZone
-  getSubZoneIndex(parent: DGGRSZone, subZone: DGGRSZone): DGGRSZone
+  getSubZoneAtIndex(parent: DGGRSZone, relativeDepth: number, index: number | bigint): DGGRSZone
+  getSubZoneIndex(parent: DGGRSZone, subZone: DGGRSZone): bigint
 
   // Sub-zone centroid arrays
   getSubZoneCRSCentroids(parent: DGGRSZone, crs: CRS, relativeDepth: number): Pointd[]

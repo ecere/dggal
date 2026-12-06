@@ -408,7 +408,7 @@ export class DGGRS {
   }
 
   getSubZoneAtIndex(parent, relativeDepth, index) {
-    return BigInt.asUintN(64, this.module._DGGAL_DGGRS_getSubZoneAtIndex(this.dggrsPtr, parent, relativeDepth, index));
+    return BigInt.asUintN(64, this.module._DGGAL_DGGRS_getSubZoneAtIndex(this.dggrsPtr, parent, relativeDepth, BigInt(index)));
   }
 
   getSubZoneIndex(parent, subZone) {
