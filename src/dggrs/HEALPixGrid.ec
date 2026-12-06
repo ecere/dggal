@@ -41,7 +41,7 @@ private:
             int row = (int)(subIndex >> level);
             int col = (int)(subIndex - ((int64)row << level));
             int pLevel = level - 1;
-            return { pLevel, rootRhombus, ((row >> 1) << pLevel) | (col >> 1) };
+            return { pLevel, rootRhombus, ((int64)(row >> 1) << pLevel) | (col >> 1) };
          }
          return nullZone;
       }
