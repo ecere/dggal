@@ -12,6 +12,19 @@ static define POW_EPSILON = 0.1;
 
 define SID_MAX_VERTICES = 200; // * 1024;
 
+// Toggle between Option A (exact bounding square of Web Mercator polar hole)
+// and Option B (2x2 union of Global Transverse Mercator Level 6 around each pole)
+#define EXACT_POLAR_CAP
+
+static define WM_MAX_LAT_RAD = Radians { Pi / 2 - 2 * atan(exp(-Pi)) }; // 85.0511287798066 deg in radians
+static define SIN_WM_MAX_LAT = sin(WM_MAX_LAT_RAD);
+
+#ifdef EXACT_POLAR_CAP
+static define POLAR_CAP_HALF_WIDTH = Radians { atanh(cos(WM_MAX_LAT_RAD)) };
+#else
+static define POLAR_CAP_HALF_WIDTH = (Pi / 32.0); // 2*Pi / 64 (half of 2x2 TM level 6 tiles)
+#endif
+
 public class SIDZone : private DGGRSZone
 {
 public:
@@ -19,6 +32,16 @@ public:
    uint level:5:58, row:29:29, col:29:0;
 
 private:
+
+   property bool south
+   {
+      get { return polar && (row & (1 << 28)) != 0; }
+   }
+
+   property uint polarRow
+   {
+      get { return row & ~(1 << 28); }
+   }
 
    property SIDZone parent
    {
@@ -28,16 +51,30 @@ private:
       }
    }
 
+   property bool inPolarCap
+   {
+      get
+      {
+         if(polar)
+         {
+            CRSExtent e = sidExtent;
+            double yp = south ? -Pi / 2 : Pi / 2;
+            double cx = (e.tl.x <= 0 && e.br.x >= 0) ? 0.0 : Min(fabs(e.tl.x), fabs(e.br.x));
+            double cy = (e.br.y <= yp && e.tl.y >= yp) ? yp :
+               (fabs(e.tl.y - yp) < fabs(e.br.y - yp) ? e.tl.y : e.br.y);
+            return fabs(sin(cy)) / cosh(cx) > SIN_WM_MAX_LAT + 1E-15;
+         }
+         return false;
+      }
+   }
+
+   // In SIDZone:
    property Pointd centroid
    {
       get
       {
-
-         value =
-         {
-            x = 0,
-            y = 0
-         };
+         CRSExtent e = sidExtent;
+         value = { (e.tl.x + e.br.x) * 0.5, (e.tl.y + e.br.y) * 0.5 };
       }
    }
 
@@ -45,17 +82,32 @@ private:
    {
       get
       {
-         uint row = this.row, col = this.col;
-         double z = (1 << level) / (2*Pi);
+         if(!polar)
+         {
+            uint row = this.row, col = this.col;
+            double z = (1 << level) / (2*Pi);
 
-         value.tl = {
-            col / z - Pi,
-            Pi - row / z
-         };
-         value.br = {
-            (col+1) / z - Pi,
-            Pi - (row+1) / z
-         };
+            value.tl = {
+               col / z - Pi,
+               Pi - row / z
+            };
+            value.br = {
+               (col+1) / z - Pi,
+               Pi - (row+1) / z
+            };
+         }
+         else
+         {
+            int effLevel = Max(0, (int)level - 2);
+            uint r = polarRow, c = col;
+            double step = (2.0 * POLAR_CAP_HALF_WIDTH) / (1 << effLevel);
+            double cy = south ? -Pi / 2 : Pi / 2;
+            double x0 = -POLAR_CAP_HALF_WIDTH + c * step;
+            double y0 = (cy + POLAR_CAP_HALF_WIDTH) - r * step;
+
+            value.tl = { x0, y0 };
+            value.br = { x0 + step, y0 - step };
+         }
       }
    }
 
@@ -310,25 +362,37 @@ public class SpatialID : DGGRS
    void getZoneTextID(SIDZone zone, String zoneID)
    {
       #define USE_SLASHES false // true
-      sprintf(zoneID, USE_SLASHES ? "%d:%d:%d" : "%d/%d/%d", zone.level, zone.col, zone.row);
+      if(zone.polar)
+         sprintf(zoneID, USE_SLASHES ? "%c%d/%d/%d" : "%c%d-%d-%d", zone.south ? 'S' : 'N', zone.level, zone.col, zone.polarRow);
+      else
+         sprintf(zoneID, USE_SLASHES ? "%d/%d/%d" : "%d-%d-%d", zone.level, zone.col, zone.row);
    }
 
    DGGRSZone getZoneFromTextID(const String zoneID)
    {
       SIDZone result = nullZone;
-      /* TODO:
-      char levelChar;
-      uint root;
-      uint64 ix;
+      char hemi;
+      uint level, col, row;
+      int n = 0;
 
-      if(sscanf(zoneID, __runtimePlatform == win32 ? "%c%X-%I64X" : "%c%X-%llX", &levelChar, &root, &ix) == 3 &&
-         levelChar >= 'A' && levelChar <= 'Z' && root <= 0xB)
+      if(sscanf(zoneID, USE_SLASHES ? "%c%u/%u/%u%n" : "%c%u-%u-%u%n", &hemi, &level, &col, &row, &n) == 4 &&
+         zoneID[n] == '\0' && (hemi == 'N' || hemi == 'S') && level <= 26)
       {
-         int level = levelChar - 'A';
-         if(ix < (1LL << (level<<1)))
-            result = { level, root, ix };
+         uint p = 1U << Max(0, (int)level - 2);
+         if(col < p && row < p)
+         {
+            SIDZone candidate { true, level, ((hemi == 'S' ? 1U : 0U) << 28) | row, col };
+            if(candidate.inPolarCap)
+               result = candidate;
+         }
       }
-      */
+      else if(sscanf(zoneID, USE_SLASHES ? "%u/%u/%u%n" : "%u-%u-%u%n", &level, &col, &row, &n) == 3 &&
+         zoneID[n] == '\0' && level <= 26)
+      {
+         uint p = 1U << level;
+         if(col < p && row < p)
+            result = { false, level, row, col };
+      }
       return result;
    }
 
@@ -463,70 +527,105 @@ public class SpatialID : DGGRS
 
    Array<DGGRSZone> listZones(int level, const GeoExtent bbox)
    {
-      AVLTree<SIDZone> zonesTree { };
       Array<SIDZone> zones { };
-      int l;
+      uint64 maxCap = 0;
 
-      zonesTree.Add({ 0, 0, 0 });
-
-      if(level == 0 && bbox != null)
+      if(level < 0 || level > 26)
       {
-         AVLTree<SIDZone> tmp { };
-
-         for(z : zonesTree)
-         {
-            SIDZone zone = (SIDZone)z;
-            GeoExtent e;
-            getZoneWGS84Extent(zone, e);
-
-            if(e.intersects(bbox))
-               tmp.Add(zone);
-         }
-         delete zonesTree;
-         zonesTree = tmp;
+         delete zones;
+         return null;
       }
 
-      for(l = 1; l <= level; l++)
+      // 1. Web Mercator zones (|lat| <= WM_MAX_LAT_RAD)
+      if(bbox == null || ((Radians)bbox.ur.lat > -WM_MAX_LAT_RAD && (Radians)bbox.ll.lat < WM_MAX_LAT_RAD))
       {
-         AVLTree<SIDZone> tmp { };
+         uint p = 1U << level;
+         uint r0 = 0, r1 = p - 1;
+         uint c0 = 0, c1 = p - 1;
+         bool splitLon = false;
 
-         for(z : zonesTree)
+         if(bbox != null)
          {
-            SIDZone zz = z;
-            SIDZone children[4];
-            int i;
-            int n = zz.getChildren(children);
+            GeoPoint tl { Min((Radians)bbox.ur.lat, WM_MAX_LAT_RAD), bbox.ll.lon };
+            GeoPoint br { Max((Radians)bbox.ll.lat, -WM_MAX_LAT_RAD), bbox.ur.lon };
+            Pointd pTL, pBR;
+            double z = p / (2 * Pi);
 
-            for(i = 0; i < n; i++)
+            wmPJ.forward(tl, pTL);
+            wmPJ.forward(br, pBR);
+
+            r0 = (uint)Min(Max(0, (int)floor((Pi - pTL.y) * z)), (int)p - 1);
+            r1 = (uint)Min(Max(0, (int)floor((Pi - pBR.y) * z)), (int)p - 1);
+            c0 = (uint)Min(Max(0, (int)floor((pTL.x + Pi) * z)), (int)p - 1);
+            c1 = (uint)Min(Max(0, (int)floor((pBR.x + Pi) * z)), (int)p - 1);
+            splitLon = bbox.ll.lon > bbox.ur.lon;
+         }
+
+         if(bbox == null)
+            zones.minAllocSize = (uint)((uint64)p * p + (level <= 2 ? 2 : (2ULL << (2 * (level - 2)))));
+
+         uint r, c;
+         for(r = r0; r <= r1; r++)
+         {
+            if(!splitLon)
             {
-               SIDZone c = children[i];
-               if(bbox != null)
-               {
-                  GeoExtent e;
-                  if(!tmp.Find(c))
-                  {
-                     getZoneWGS84Extent(c, e);
-                     if(!e.intersects(bbox))
-                        continue;
-                  }
-                  else
-                     continue;
-               }
-               tmp.Add(children[i]);
+               for(c = c0; c <= c1; c++)
+                  zones.Add(SIDZone { false, level, r, c });
+            }
+            else
+            {
+               for(c = c0; c < p; c++)
+                  zones.Add(SIDZone { false, level, r, c });
+               for(c = 0; c <= c1; c++)
+                  zones.Add(SIDZone { false, level, r, c });
             }
          }
-         delete zonesTree;
-         zonesTree = tmp;
       }
 
-      zones.minAllocSize = zonesTree.count;
-      for(t : zonesTree)
-         zones.Add(t);
+      // 2. North & South Polar zones (|lat| > WM_MAX_LAT_RAD)
+      {
+         int south;
+         for(south = 0; south <= 1; south++)
+         {
+            if(bbox != null)
+            {
+               if(!south && (Radians)bbox.ur.lat <= WM_MAX_LAT_RAD) continue;
+               if( south && (Radians)bbox.ll.lat >= -WM_MAX_LAT_RAD) continue;
+            }
+
+            uint sBit = south ? (1U << 28) : 0;
+            if(level <= 2)
+            {
+               zones.Add(SIDZone { true, level, sBit, 0 });
+            }
+            else
+            {
+               uint p = 1U << (level - 2);
+               uint r, c;
+               for(r = 0; r < p; r++)
+               {
+                  for(c = 0; c < p; c++)
+                  {
+                     SIDZone z { true, level, sBit | r, c };
+                     if(!z.inPolarCap)
+                        continue;
+                     if(bbox != null)
+                     {
+                        GeoExtent e;
+                        getZoneWGS84Extent(z, e);
+                        if(!e.intersects(bbox))
+                           continue;
+                     }
+                     zones.Add(z);
+                  }
+               }
+            }
+         }
+      }
+
       zones.minAllocSize = 0;
       if(!zones.count)
          delete zones;
-
-      delete zonesTree;
       return (Array<DGGRSZone>)zones;
    }
 
@@ -830,118 +929,250 @@ static void compactSIDZones(AVLTree<SIDZone> zones, int level)
    delete next;
 }
 
-   // NOTE: custom edgeRefinement not currently supported
+// NOTE: custom edgeRefinement not currently supported
+#define NUM_SID_ANCHORS 30
+
+static inline bool inverseTMPoint(MercatorFamilyProjection pj, Pointd pt, bool polar, double xNudge, GeoPoint out)
+{
+   if(polar && fabs(pt.x) < 1E-12)
+      pt.x += xNudge;
+   return pj.inverse(pt, out, false);
+}
+
+static void emitPolarCapArc(GeoPoint * outVertices, uint * count, Radians capLat, bool south,
+   Radians startLon, Radians endLon, Radians centroidLon, Radians * llLon, Radians * urLon, Radians * minDLon, Radians * maxDLon)
+{
+   Radians dArc = endLon - startLon;
+   int nArc, k;
+
+   if(!south) { while(dArc < 0) dArc += 2 * Pi; while(dArc >  2 * Pi) dArc -= 2 * Pi; }
+   else       { while(dArc > 0) dArc -= 2 * Pi; while(dArc < -2 * Pi) dArc += 2 * Pi; }
+
+   nArc = Max(8, (int)(fabs(dArc) / (2 * Pi) * (NUM_SID_ANCHORS * 4)));
+   for(k = 1; k < nArc; k++)
+   {
+      GeoPoint arcPt { capLat, startLon + dArc * k / nArc };
+      Radians dLon = arcPt.lon - centroidLon;
+      if(dLon >  Pi) dLon -= 2 * Pi, arcPt.lon -= 2 * Pi;
+      if(dLon < -Pi) dLon += 2 * Pi, arcPt.lon += 2 * Pi;
+      if(dLon > *maxDLon) *maxDLon = dLon, *urLon = arcPt.lon;
+      if(dLon < *minDLon) *minDLon = dLon, *llLon = arcPt.lon;
+      outVertices[(*count)++] = arcPt;
+   }
+}
+
+static int findEdgeCapCrossings(const Pointd * p, const Pointd * np, Radians yp, double * ts)
+{
+   int nT = 0;
+   ts[nT++] = 0.0;
+
+   if(fabs(np->x - p->x) < 1E-15)
+   {
+      double rhs = SIN_WM_MAX_LAT * cosh(p->x);
+      if(rhs < 1.0)
+      {
+         Radians dy = acos(rhs);
+         double tA = (yp + dy - p->y) / (np->y - p->y);
+         double tB = (yp - dy - p->y) / (np->y - p->y);
+         if(tA > 1E-12 && tA < 1.0 - 1E-12) ts[nT++] = tA;
+         if(tB > 1E-12 && tB < 1.0 - 1E-12) ts[nT++] = tB;
+         if(nT == 3 && ts[1] > ts[2]) { double tmp = ts[1]; ts[1] = ts[2]; ts[2] = tmp; }
+      }
+   }
+   else
+   {
+      double ratio = fabs(sin(p->y)) / SIN_WM_MAX_LAT;
+      if(ratio > 1.0)
+      {
+         double dx = acosh(ratio);
+         double tA = (-dx - p->x) / (np->x - p->x);
+         double tB = ( dx - p->x) / (np->x - p->x);
+         if(tA > 1E-12 && tA < 1.0 - 1E-12) ts[nT++] = tA;
+         if(tB > 1E-12 && tB < 1.0 - 1E-12) ts[nT++] = tB;
+         if(nT == 3 && ts[1] > ts[2]) { double tmp = ts[1]; ts[1] = ts[2]; ts[2] = tmp; }
+      }
+   }
+
+   ts[nT++] = 1.0;
+   return nT;
+}
+
+static void densifySegment(MercatorFamilyProjection pj, bool polar, double xNudge,
+   Pointd sa, Pointd sb, bool clampStartToCap, Radians capLat, Radians centroidLon,
+   GeoPoint * outVertices, uint * count, Radians * llLon, Radians * urLon, Radians * minDLon, Radians * maxDLon)
+{
+   int numAnchors = Max(2, (int)(NUM_SID_ANCHORS * Max(fabs(sb.x - sa.x), fabs(sb.y - sa.y)) /
+      Max(1E-12, fabs(sb.x - sa.x) + fabs(sb.y - sa.y))));
+   int j;
+
+   for(j = 0; j < numAnchors; j++)
+   {
+      Pointd in { sa.x + (sb.x - sa.x) * j / numAnchors, sa.y + (sb.y - sa.y) * j / numAnchors };
+      GeoPoint out;
+
+      if(inverseTMPoint(pj, in, polar, xNudge, out))
+      {
+         Radians dLon;
+         if(clampStartToCap && j == 0) out.lat = capLat;
+         dLon = out.lon - centroidLon;
+
+         if(dLon >  Pi) dLon -= 2 * Pi, out.lon -= 2 * Pi;
+         if(dLon < -Pi) dLon += 2 * Pi, out.lon += 2 * Pi;
+
+         if(dLon > *maxDLon) *maxDLon = dLon, *urLon = out.lon;
+         if(dLon < *minDLon) *minDLon = dLon, *llLon = out.lon;
+
+         if(fabs((Radians)out.lat) > Pi / 2 - 0.1 && *count &&
+            fabs((Radians)out.lon - (Radians)outVertices[*count - 1].lon) > Pi / 6)
+         {
+            GeoPoint outLon;
+            in.y = in.y - Sgn(in.y) * 1E-11;
+            inverseTMPoint(pj, in, polar, xNudge, outLon);
+            out.lon = outLon.lon;
+
+            if(Pi / 2 - fabs((Radians)outVertices[*count - 1].lat) > 0.001)
+            {
+               Radians prevLon = outVertices[*count - 1].lon;
+               outVertices[(*count)++] = { Sgn(out.lat) * Pi / 2, prevLon };
+            }
+            else if(fabs((Radians)outVertices[*count - 1].lon - (Radians)out.lon) > Pi / 6)
+               outVertices[(*count)++] = { Sgn(out.lat) * Pi / 2, out.lon };
+         }
+
+         outVertices[(*count)++] = out;
+      }
+#ifdef _DEBUG
+      else
+         PrintLn("WARNING: Failure to inverse project");
+#endif
+   }
+}
 
 static uint getSIDRefinedWGS84Vertices(SpatialID dggrs, SIDZone zone, GeoPoint * outVertices)
 {
-   #define NUM_SID_ANCHORS 30
    uint count = 0;
    Pointd dp[4];
    Radians maxDLon = -99999, urLon = -MAXDOUBLE;
    Radians minDLon =  99999, llLon =  MAXDOUBLE;
    GeoPoint centroid;
    int i;
+   MercatorFamilyProjection pj = zone.polar ? (MercatorFamilyProjection)dggrs.tmPJ : (MercatorFamilyProjection)dggrs.wmPJ;
 
-#ifdef POLAR_MODE
-   TransverseMercatorProjection pj = dggrs.tmPJ;
-#else
-   WebMercatorProjection pj = dggrs.wmPJ;
-#endif
-   //bool includesNorthPole = e.tl.y > Pi/2 && e.br.y < Pi/2 && e.tl.x < -3*Pi/4 && e.br.x > -3*Pi/4;
-   //bool includesSouthPole = e.tl.y > -Pi/2 && e.br.y < -Pi/2 && e.tl.x < -3*Pi/4 && e.br.x > -3*Pi/4;
-
-   dggrs.SpatialID::getZoneCRSVertices(zone, 0, dp);
-
-   dggrs.SpatialID::getZoneWGS84Centroid(zone, centroid);
-
-   for(i = 0; i < 4; i++)
+   if(zone.polar && zone.level <= 2)
    {
-      const Pointd * p = &dp[i], * np = &dp[i == 3 ? 0 : i+1];
-      int numAnchors = NUM_SID_ANCHORS;
-      int j;
-      double dx = np->x - p->x, dy = np->y - p->y;
+      Radians capLat = zone.south ? -WM_MAX_LAT_RAD : WM_MAX_LAT_RAD;
+      Radians poleLat = zone.south ? -Pi / 2 : Pi / 2;
+      int nArc = NUM_SID_ANCHORS * 4, k;
+      Radians lonStart = zone.south ? Pi : -Pi;
+      Radians lonStep = (zone.south ? -2 * Pi : 2 * Pi) / nArc;
 
-      for(j = 0; j < numAnchors; j++)
-      {
-         Pointd in { p->x + dx * j / numAnchors, p->y + dy * j / numAnchors };
-         GeoPoint out;
-         // Pointd nin { p->x + dx * (j+1) / numAnchors, p->y + dy * (j+1) / numAnchors };
-
-         if(pj.inverse(in, out, false))
-         {
-            Radians dLon = out.lon - centroid.lon;
-
-            if(dLon > Pi) dLon -= 2*Pi, out.lon -= 2*Pi;
-            if(dLon <-Pi) dLon += 2*Pi, out.lon += 2*Pi;
-
-            if(dLon > maxDLon)
-               maxDLon = dLon, urLon = out.lon;
-            if(dLon < minDLon)
-               minDLon = dLon, llLon = out.lon;
-
-            if(fabs((Radians)out.lat) > Pi/2 - 0.1 /*1E-9*/ && count && fabs((Radians)out.lon - (Radians)outVertices[count-1].lon) > Pi/6)
-            {
-               GeoPoint outLon;
-               in.y = in.y - Sgn(in.y) * 1E-11;
-               pj.inverse(in, outLon, false);
-               out.lon = outLon.lon;
-
-               if(Pi/2 - fabs((Radians)outVertices[count-1].lat) > 0.001)
-               {
-                  outVertices[count].lat = Sgn(out.lat) * Pi/2;
-                  outVertices[count].lon = outVertices[count-1].lon;
-                  count++;
-               }
-               else if(fabs((Radians)outVertices[count-1].lon - (Radians)out.lon) > Pi/6)
-               {
-                  outVertices[count].lat = Sgn(out.lat) * Pi/2;
-                  outVertices[count].lon = out.lon;
-                  count++;
-               }
-            }
-
-            outVertices[count++] = out;
-
-            /*
-            if(crossingDateline && includesSouthPole)
-            {
-               if(fabs((Radians)out.lon - -Pi) > 1E-9)
-                  outVertices[count++] = { out.lat, -180 };
-               outVertices[count++] = { -90, -180 };
-               outVertices[count++] = { -90, 180 };
-               if(fabs((Radians)out.lon - Pi) > 1E-9)
-                  outVertices[count++] = { out.lat, 180 };
-            }
-            if(crossingDateline && includesNorthPole)
-            {
-               if(fabs((Radians)out.lon - Pi) > 1E-9)
-                  outVertices[count++] = { out.lat, 180 };
-               outVertices[count++] = { 90, 180 };
-               outVertices[count++] = { 90, -180 };
-               if(fabs((Radians)out.lon - -Pi) > 1E-9)
-                  outVertices[count++] = { out.lat, -180 };
-            }
-            */
-         }
-#ifdef _DEBUG
-         else
-         {
-            PrintLn("WARNING: Failure to inverse project");
-            // pj.inverse(in, out, false);
-         }
-#endif
-      }
+      outVertices[count++] = { poleLat, lonStart };
+      for(k = 0; k <= nArc; k++)
+         outVertices[count++] = { capLat, lonStart + k * lonStep };
+      outVertices[count++] = { poleLat, -lonStart };
+      return count;
    }
 
-   if(fabs(llLon - -Pi) < 1E-9)
-      urLon = Pi;
-   if(fabs(urLon - Pi) < 1E-9)
-      llLon = -Pi;
+   dggrs.SpatialID::getZoneCRSVertices(zone, 0, dp);
+   dggrs.SpatialID::getZoneWGS84Centroid(zone, centroid);
+
+   {
+      Radians yp = zone.south ? -Pi / 2 : Pi / 2;
+      Radians capLat = zone.south ? -WM_MAX_LAT_RAD : WM_MAX_LAT_RAD;
+      double xNudge = (dp[0].x + dp[2].x) < 0 ? -1E-12 : 1E-12;
+      bool haveExitLon = false, haveFirstEnter = false;
+      Radians exitLon = 0, firstEnterLon = 0;
+      bool prevSegInside = true;
+
+      if(zone.polar)
+      {
+         Pointd prevMid { dp[0].x + (dp[3].x - dp[0].x) * 1E-3, dp[0].y + (dp[3].y - dp[0].y) * 1E-3 };
+         prevSegInside = fabs(sin(prevMid.y)) / cosh(prevMid.x) >= SIN_WM_MAX_LAT - 1E-15;
+      }
+
+      for(i = 0; i < 4; i++)
+      {
+         const Pointd * p = &dp[i], * np = &dp[(i + 1) & 3];
+         double ts[4];
+         int nT = zone.polar ? findEdgeCapCrossings(p, np, yp, ts) : 2;
+         int s;
+
+         if(!zone.polar) { ts[0] = 0.0; ts[1] = 1.0; }
+
+         for(s = 0; s < nT - 1; s++)
+         {
+            double ta = ts[s], tb = ts[s + 1], tm = 0.5 * (ta + tb);
+            Pointd pm { p->x + (np->x - p->x) * tm, p->y + (np->y - p->y) * tm };
+            bool segInside = !zone.polar || (fabs(sin(pm.y)) / cosh(pm.x) >= SIN_WM_MAX_LAT - 1E-12);
+
+            if(segInside)
+            {
+               Pointd sa { p->x + (np->x - p->x) * ta, p->y + (np->y - p->y) * ta };
+               Pointd sb { p->x + (np->x - p->x) * tb, p->y + (np->y - p->y) * tb };
+               bool atEnter = (ta > 1E-12) || !prevSegInside;
+               bool atExit = tb < 1.0 - 1E-12;
+
+               if(zone.polar && !atExit)
+               {
+                  const Pointd * np2 = &dp[(i + 2) & 3];
+                  Pointd nextMid { sb.x + (np2->x - sb.x) * 1E-3, sb.y + (np2->y - sb.y) * 1E-3 };
+                  if(fabs(sin(nextMid.y)) / cosh(nextMid.x) < SIN_WM_MAX_LAT - 1E-15)
+                     atExit = true;
+               }
+
+               if(zone.polar && (atEnter || haveExitLon))
+               {
+                  GeoPoint enterGeo;
+                  inverseTMPoint(pj, sa, true, xNudge, enterGeo);
+                  enterGeo.lat = capLat;
+
+                  if(haveExitLon)
+                  {
+                     emitPolarCapArc(outVertices, &count, capLat, zone.south, exitLon, enterGeo.lon,
+                        centroid.lon, &llLon, &urLon, &minDLon, &maxDLon);
+                     haveExitLon = false;
+                  }
+                  else if(!haveFirstEnter)
+                  {
+                     firstEnterLon = enterGeo.lon;
+                     haveFirstEnter = true;
+                  }
+               }
+
+               densifySegment(pj, zone.polar, xNudge, sa, sb, zone.polar && atEnter, capLat,
+                  centroid.lon, outVertices, &count, &llLon, &urLon, &minDLon, &maxDLon);
+
+               if(zone.polar && atExit)
+               {
+                  GeoPoint exitGeo;
+                  inverseTMPoint(pj, sb, true, xNudge, exitGeo);
+                  exitGeo.lat = capLat;
+                  Radians dLon = exitGeo.lon - centroid.lon;
+                  if(dLon >  Pi) dLon -= 2 * Pi, exitGeo.lon -= 2 * Pi;
+                  if(dLon < -Pi) dLon += 2 * Pi, exitGeo.lon += 2 * Pi;
+                  if(dLon > maxDLon) maxDLon = dLon, urLon = exitGeo.lon;
+                  if(dLon < minDLon) minDLon = dLon, llLon = exitGeo.lon;
+                  outVertices[count++] = exitGeo;
+                  exitLon = exitGeo.lon;
+                  haveExitLon = true;
+               }
+            }
+            prevSegInside = segInside;
+         }
+      }
+
+      if(zone.polar && haveExitLon && haveFirstEnter)
+         emitPolarCapArc(outVertices, &count, capLat, zone.south, exitLon, firstEnterLon,
+            centroid.lon, &llLon, &urLon, &minDLon, &maxDLon);
+   }
+
+   if(fabs(llLon - -Pi) < 1E-9) urLon = Pi;
+   if(fabs(urLon - Pi) < 1E-9) llLon = -Pi;
 
    for(i = 0; i < count; i++)
       if((Radians)outVertices[i].lon > (Radians)urLon + 1E-11)
-         outVertices[i].lon -= 2*Pi;
+         outVertices[i].lon -= 2 * Pi;
       else if(outVertices[i].lon < (Radians)llLon - 1E-11)
-         outVertices[i].lon += 2*Pi;
+         outVertices[i].lon += 2 * Pi;
    return count;
 }
