@@ -15,13 +15,20 @@ static inline Radians phi2z_0e(double ts)
    return Pi/2 - 2 * atan(ts);
 }
 
-public class WebMercatorProjection
+public class MercatorFamilyProjection
 {
    GeoPoint center;
 
    Degrees minMaxLat;
    minMaxLat = phi2z_0e(exp(-Pi)); // 85.0511287798066
 
+   public virtual bool forward(const GeoPoint p, Pointd v);
+   public virtual bool inverse(const Pointd v, GeoPoint result, bool oddGrid);
+}
+
+
+public class WebMercatorProjection : MercatorFamilyProjection
+{
    public virtual bool forward(const GeoPoint p, Pointd v)
    {
       // WARNING: output is in radians -- not meters
@@ -53,13 +60,8 @@ public class WebMercatorProjection
    }
 }
 
-public class TransverseMercatorProjection
+public class TransverseMercatorProjection : MercatorFamilyProjection
 {
-   GeoPoint center;
-
-   Degrees minMaxLat;
-   minMaxLat = phi2z_0e(exp(-Pi)); // 85.0511287798066
-
    public virtual bool forward(const GeoPoint p, Pointd v)
    {
       bool result = true;
