@@ -305,5 +305,9 @@ class DGGAL : Application
          delete dggrs;
       }
       delete options;
+
+#ifdef _DEBUG
+      Sleep(0.1);
+#endif
    }
 }
