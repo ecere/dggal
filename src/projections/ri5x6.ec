@@ -1899,6 +1899,12 @@ void move5x6(Pointd v, const Pointd o, double dx, double dy, int nRotations, dou
 
       cx = (int)floor(cdx);
       cy = (int)floor(cdy);
+
+      if(cy == cx - 1)
+         cy = cx;
+      else if(cy == cx + 2)
+         cy = cx + 1;
+
       if(c.x < cx)
          c.x = cx;
       if(c.y < cy)

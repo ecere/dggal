@@ -644,93 +644,36 @@ public class A5 : DGGRS
    static Array<DGGRSZone> listZones(int zoneLevel, const GeoExtent bbox)
    {
       Array<A5Zone> zones = null;
-      AVLTree<A5Zone> tsZones { };
       //int level = 0;
       int quintant;
       // TODO: bool extentCheck = bbox != null && bbox.OnCompare(wholeWorld);
 
       if(zoneLevel == 0)
       {
+         zones = { size = 12 };
          for(quintant = 0; quintant < 12; quintant++)
-            tsZones.Add({ 0, quintant, 0 });
+            zones[quintant] = { 0, quintant, 0 };
       }
       else if(zoneLevel == 1)
       {
+         zones = { size = 60 };
          for(quintant = 0; quintant < 60; quintant++)
-            tsZones.Add({ 1, quintant, 0 });
+            zones[quintant] = { 1, quintant, 0 };
       }
-      else if(zoneLevel == 2)
+      else if(zoneLevel >= 2 && zoneLevel <= 26)
       {
-         for(quintant = 0; quintant < 60; quintant ++)
-         {
-            int tri;
+         uint64 numSubZones = (uint64)1 << (2 * (zoneLevel - 1));
+         uint idx = 0;
 
-            for(tri = 0; tri < 4; tri++)
-               tsZones.Add({ 2, quintant, tri });
+         zones = { size = (uint)(60 * numSubZones) };
+         for(quintant = 0; quintant < 60; quintant++)
+         {
+            uint64 triCurve;
+            for(triCurve = 0; triCurve < numSubZones; triCurve++)
+               zones[idx++] = { (uint)zoneLevel, (uint)quintant, triCurve };
          }
       }
 
-      /*
-      if(zoneLevel == 0 && extentCheck)
-      {
-         AVLTree<A5Zone> tmp { };
-
-         for(z : tsZones)
-         {
-            A5Zone zone = (A5Zone)z;
-            GeoExtent e;
-            A5::getZoneWGS84Extent(zone, e);
-            if(e.intersects(bbox))
-               tmp.Add(zone);
-         }
-         delete tsZones;
-         tsZones = tmp;
-      }
-
-      for(level = 1; level <= zoneLevel; level++)
-      {
-         AVLTree<A5Zone> tmp { };
-
-         for(z : tsZones)
-         {
-            A5Zone zone = (A5Zone)z;
-            A5Zone children[7];
-            int n = 0; // TODO: zone.getChildren(children), i;
-
-            for(i = 0; i < n; i++)
-            {
-               A5Zone c = children[i];
-               if(extentCheck)
-               {
-                  GeoExtent e;
-                  if(!tmp.Find(c))
-                  {
-                     A5::getZoneWGS84Extent(c, e);
-                     if(!e.intersects(bbox))
-                        continue;
-                  }
-                  else
-                     continue;
-               }
-               tmp.Add(c);
-            }
-         }
-         delete tsZones;
-         tsZones = tmp;
-      }
-      */
-      if(tsZones.count)
-      {
-         zones = Array<A5Zone> { minAllocSize = tsZones.count };
-         for(t : tsZones)
-         {
-            A5Zone zone = t;
-            zones[zones.count++] = zone;
-         }
-         zones.Sort(true);
-      }
-
-      delete tsZones;
       return (Array<DGGRSZone>)zones;
    }
 }
@@ -785,7 +728,7 @@ private:
 
       if(sscanf(zoneID, __runtimePlatform == win32 ? "%d-%d-%I64X" : "%d-%d-%lld",
          &level, &quintant, &tri) == 3 &&
-         quintant >= 0 && quintant < 12 && level >= 0 && level <= 20 && tri >= 0)
+         quintant >= 0 && quintant < 60 && level >= 0 && level <= 20 && tri >= 0)
          result = { level, quintant, tri };
       return result;
    }
@@ -1704,7 +1647,42 @@ private:
          vertices[count++] = rVerts[tri];
          vertices[count++] = rVerts[(tri + 1) % 5];
       }
-      // TODO: level > 1
+      else if(level >= 2)
+      {
+         Pointd tv[3];
+         int l, i;
+
+         count = A5Zone::getVertices(1, quintant, 0, centroid, 3, tv);
+
+         for(i = 0; i < 3; i++)
+         {
+            if(tv[i].x < 0)
+               tv[i].x += 5, tv[i].y += 5;
+            else if(tv[i].x > 5)
+               tv[i].x -= 5, tv[i].y -= 5;
+         }
+
+         for(l = 2; l <= level; l++)
+         {
+            int sub = (int)((triCurve >> (2 * (level - l))) & 3);
+
+            if(sub == 0)
+            {
+               mid5x6(vertices[0], tv[1], tv[2]);
+               mid5x6(vertices[1], tv[2], tv[0]);
+               mid5x6(vertices[2], tv[0], tv[1]);
+            }
+            else
+            {
+               int c = sub - 1;
+               vertices[c] = tv[c];
+               mid5x6(vertices[(c + 1) % 3], tv[(c + 1) % 3], tv[c]);
+               mid5x6(vertices[(c + 2) % 3], tv[(c + 2) % 3], tv[c]);
+            }
+            if(l < level)
+               memcpy(tv, vertices, sizeof(tv));
+         }
+      }
       return count;
    }
 
@@ -1913,12 +1891,14 @@ private:
       }
    }
 
-   void ::computeBasePgonVertices(Pointd * pentagon/*[5]*/, int quintant, int64 triCurve)
+   void ::computeBasePgonVertices(Pointd * pentagon/*[5]*/, int level, int quintant, int64 triCurve)
    {
       Pointd qc = A5Zone { 1, quintant }.centroid, qVerts[5], mid[5];
       int i;
 
-      A5Zone::getVertices(1, quintant, 0, qc, 3, qVerts);
+      A5Zone::getVertices(level - 1, quintant, triCurve >> 2, qc, 3, qVerts);
+      if(level > 2)
+         triCentroid5x6(qc, qVerts[0], qVerts[1], qVerts[2]);
 
       for(i = 0; i < 3; i++)
       {
@@ -1949,7 +1929,7 @@ private:
 #else
       {
          Pointd qq[5], qm[5]; // For neighboring triangle
-         switch(triCurve)
+         switch(triCurve & 3)
          {
             case 0:
                pentagon[0] = mid[1];
@@ -1961,8 +1941,19 @@ private:
              case 1:
                getTriPgonVertex(pentagon[0], qVerts, mid, qc, 0);
                pentagon[1] = mid[2];
-               setupNBTri(qVerts, mid, qq, qm, 0, 2, 1);
-               getTriPgonVertex(pentagon[2], qq, qm, null, 1);
+               if(level > 2 && ((triCurve & 15) == 1 || (triCurve & 15) == 9))
+               {
+                  Pointd nbPgon[5];
+                  int nbSub = (triCurve & 15) == 1 ? 10 : 2;
+                  computeBasePgonVertices(nbPgon, level, quintant, (triCurve & ~15LL) | nbSub);
+                  pentagon[2] = nbPgon[3];
+               }
+               else
+               {
+                  setupNBTri(qVerts, mid, qq, qm, 0, 2, 1);
+                  getTriPgonVertex(pentagon[2], qq, qm, null, 1);
+               }
+               //if(level > 2) pentagon[2].x += 0.008; // <-- Test 1: case 1 spilled vertex
                pentagon[3] = qVerts[0];
                getTriPgonVertex(pentagon[4], qVerts, mid, qc, 1);
                break;
@@ -1977,8 +1968,19 @@ private:
             case 3:
                getTriPgonVertex(pentagon[0], qVerts, mid, qc, 2);
                pentagon[1] = mid[0];
-               setupNBTri(qVerts, mid, qq, qm, 1, 0, 0);
-               getTriPgonVertex(pentagon[2], qq, qm, null, 3);
+               if(level > 2 && ((triCurve & 15) == 3 || (triCurve & 15) == 15))
+               {
+                  Pointd nbPgon[5];
+                  int nbSub = (triCurve & 15) == 3 ? 12 : 0;
+                  computeBasePgonVertices(nbPgon, level, quintant, (triCurve & ~15LL) | nbSub);
+                  pentagon[2] = nbPgon[2];
+               }
+               else
+               {
+                  setupNBTri(qVerts, mid, qq, qm, 1, 0, 0);
+                  getTriPgonVertex(pentagon[2], qq, qm, null, 3);
+               }
+               //if(level > 2) pentagon[2].x -= 0.008; // <-- Test 3a: case 3 first spilled vertex
                pentagon[3] = qVerts[1];
                setupNBTri(qVerts, mid, qq, qm, 2, 1, 2);
                getTriPgonVertex(pentagon[4], qq, qm, null, 3);
@@ -2185,7 +2187,7 @@ private:
             addIntermediatePoints(vertices, rc, v[tri], nDivisions, null, null, crs84);
          }
       }
-      else if(level == 2)
+      else if(level >= 2)
       {
          // First level of A5 irregular equilateral pentagons
          Pointd pentagon[5];
@@ -2195,7 +2197,7 @@ private:
          int nPoints, i;
 
 #if defined(SHOW_TRI_MID) || defined(SHOW_TRIANGLES) || defined(SHOW_IN_VERTS)
-         if(triCurve > 0) return null;
+         if((triCurve & 3) > 0) return null;
 #endif
 
 #ifdef TEST_QUINTANT
@@ -2206,7 +2208,7 @@ private:
          if(triCurve != TEST_TRI) return null;
 #endif
 
-         computeBasePgonVertices(pentagon, quintant, triCurve);
+         computeBasePgonVertices(pentagon, level, quintant, triCurve);
 
          // Keep most of pentagon within icosahedral net
 #if defined(SHOW_TRI_MID) || defined(SHOW_TRIANGLES)
@@ -2513,8 +2515,30 @@ private:
          rb.x += pivot.x, rb.y += pivot.y;
 
          ddx = rb.x - a.x, ddy = rb.y - a.y;
+         if(ddx > 3 || ddy > 3)
+            ddx -= 5, ddy -= 5;
+         else if(ddx < -3 || ddy < -3)
+            ddx += 5, ddy += 5;
 
          crossing = crosses5x6InterruptionV2Ex(a, ddx, ddy, iSrc, iDst, &inNorth, true, null);
+
+         // When a segment starts directly on a non-polar face boundary and steps
+         // into an adjacent face across a rotated interruption, crosses5x6InterruptionV2Ex()
+         // returns false (zero distance to the edge). Jump immediately from a to its
+         // rotated twin across the cut instead of falling through to the pole-point logic.
+         if(!crossing && !noInterruptions && !aIsNorthPole && !aIsSouthPole &&
+            (fabs(a.x - f1.x) < 1E-11 || fabs(a.x - (f1.x + 1)) < 1E-11 ||
+             fabs(a.y - f1.y) < 1E-11 || fabs(a.y - (f1.y + 1)) < 1E-11))
+         {
+            Point p0 { dx > 0 || dy > 0 ? f2.x : f1.x, dx > 0 || dy > 0 ? f2.y : f1.y };
+            Pointd ra { a.x - p0.x, a.y - p0.y };
+            for(i = 0; i < Abs(rotation); i++)
+               rotate5x6Offset(ra, ra.x, ra.y, rotation > 0);
+            iSrc = a;
+            iDst = { ra.x + p0.x, ra.y + p0.y };
+            crossing = true;
+         }
+
          if(crossing)
          {
             if(iSrc.x - a.x < -3 || iSrc.y - a.y < -3)
@@ -3603,14 +3627,27 @@ void triCentroid5x6(Pointd out, const Pointd _a, const Pointd _b, const Pointd _
 {
    Pointd a = _a, b = _b, c = _c, inFrame;
    Pointd ab, ac, d;
+   Pointd aModForB, aModForC;
 
-   A5Zone::distance5x6(ab, inFrame, a, b, a);
-   A5Zone::distance5x6(ac, inFrame, a, c, a);
+   // Anchor on an interior (non-pole / non-boundary) vertex so ab and ac share the same face frame
+   if(fabs(a.x - floor(a.x + 0.5)) < 1E-9 || fabs(a.y - floor(a.y + 0.5)) < 1E-9)
+   {
+      if(fabs(b.x - floor(b.x + 0.5)) >= 1E-9 && fabs(b.y - floor(b.y + 0.5)) >= 1E-9)
+      {
+         Pointd t = a; a = b; b = t;
+      }
+      else
+      {
+         Pointd t = a; a = c; c = t;
+      }
+   }
 
-   d.x = ab.x + ac.x;
-   d.y = ab.y + ac.y;
-   d.x /= 3;
-   d.y /= 3;
+   A5Zone::distance5x6(ab, inFrame, a, b, aModForB);
+   A5Zone::distance5x6(ac, inFrame, aModForB, c, aModForC);
+   a = aModForC;
+
+   d.x = (ab.x + ac.x) / 3;
+   d.y = (ab.y + ac.y) / 3;
 
    // REVIEW: move5x6() starting from 5,6 does not seem to work well
    if(a.y > 5 && a.x > 5 - 1E-1)
