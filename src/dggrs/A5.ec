@@ -1891,6 +1891,40 @@ private:
       }
    }
 
+   // Walks up triCurve digits from level - 1 to 2 to cross interior edge `c` (1 = edge 0-2, 2 = edge 1-0).
+   // Returns false when the edge lies on the Level 1 quintant boundary (handled by setupNBTri).
+   bool ::getNeighborTriCurve(int level, int64 triCurve, int c, int64 * nbCurve)
+   {
+      int digits[64];
+      int l, hit = 0;
+      int64 curve = triCurve >> 2, res = 0;
+
+      for(l = level - 1; l >= 2; l--, curve >>= 2)
+      {
+         int sub = (int)(curve & 3);
+         digits[l] = sub;
+         if(!hit && (sub == 0 || sub == c + 1))
+            hit = l;
+      }
+      if(!hit)
+         return false;
+
+      // Flip center (0) <-> corner (c + 1) at `hit`, and mirror the two other corners below `hit`
+      digits[hit] = digits[hit] == 0 ? c + 1 : 0;
+      for(l = hit + 1; l < level; l++)
+      {
+         int c1 = (c + 1) % 3 + 1, c2 = (c + 2) % 3 + 1;
+         if(digits[l] == c1) digits[l] = c2;
+         else if(digits[l] == c2) digits[l] = c1;
+      }
+      for(l = 2; l < level; l++)
+         res = (res << 2) | digits[l];
+
+      // Target sibling is always case 2 (`nbPgon[3]`) for c == 1, or case 0 (`nbPgon[2]`) for c == 2
+      *nbCurve = (res << 2) | (c == 1 ? 2 : 0);
+      return true;
+   }
+
    void ::computeBasePgonVertices(Pointd * pentagon/*[5]*/, int level, int quintant, int64 triCurve)
    {
       Pointd qc = A5Zone { 1, quintant }.centroid, qVerts[5], mid[5];
@@ -1941,17 +1975,20 @@ private:
              case 1:
                getTriPgonVertex(pentagon[0], qVerts, mid, qc, 0);
                pentagon[1] = mid[2];
-               if(level > 2 && ((triCurve & 15) == 1 || (triCurve & 15) == 9))
+
                {
-                  Pointd nbPgon[5];
-                  int nbSub = (triCurve & 15) == 1 ? 10 : 2;
-                  computeBasePgonVertices(nbPgon, level, quintant, (triCurve & ~15LL) | nbSub);
-                  pentagon[2] = nbPgon[3];
-               }
-               else
-               {
-                  setupNBTri(qVerts, mid, qq, qm, 0, 2, 1);
-                  getTriPgonVertex(pentagon[2], qq, qm, null, 1);
+                  int64 nbCurve;
+                  if(level > 2 && getNeighborTriCurve(level, triCurve, 1, &nbCurve))
+                  {
+                     Pointd nbPgon[5];
+                     computeBasePgonVertices(nbPgon, level, quintant, nbCurve);
+                     pentagon[2] = nbPgon[3];
+                  }
+                  else
+                  {
+                     setupNBTri(qVerts, mid, qq, qm, 0, 2, 1);
+                     getTriPgonVertex(pentagon[2], qq, qm, null, 1);
+                  }
                }
                //if(level > 2) pentagon[2].x += 0.008; // <-- Test 1: case 1 spilled vertex
                pentagon[3] = qVerts[0];
@@ -1968,17 +2005,19 @@ private:
             case 3:
                getTriPgonVertex(pentagon[0], qVerts, mid, qc, 2);
                pentagon[1] = mid[0];
-               if(level > 2 && ((triCurve & 15) == 3 || (triCurve & 15) == 15))
                {
-                  Pointd nbPgon[5];
-                  int nbSub = (triCurve & 15) == 3 ? 12 : 0;
-                  computeBasePgonVertices(nbPgon, level, quintant, (triCurve & ~15LL) | nbSub);
-                  pentagon[2] = nbPgon[2];
-               }
-               else
-               {
-                  setupNBTri(qVerts, mid, qq, qm, 1, 0, 0);
-                  getTriPgonVertex(pentagon[2], qq, qm, null, 3);
+                  int64 nbCurve;
+                  if(level > 2 && getNeighborTriCurve(level, triCurve, 2, &nbCurve))
+                  {
+                     Pointd nbPgon[5];
+                     computeBasePgonVertices(nbPgon, level, quintant, nbCurve);
+                     pentagon[2] = nbPgon[2];
+                  }
+                  else
+                  {
+                     setupNBTri(qVerts, mid, qq, qm, 1, 0, 0);
+                     getTriPgonVertex(pentagon[2], qq, qm, null, 3);
+                  }
                }
                //if(level > 2) pentagon[2].x -= 0.008; // <-- Test 3a: case 3 first spilled vertex
                pentagon[3] = qVerts[1];
