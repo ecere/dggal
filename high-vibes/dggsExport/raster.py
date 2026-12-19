@@ -45,13 +45,54 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(message)s")
 logger = logging.getLogger(__name__)
 
 # geometry helpers
-def compute_raster_dimensions(dggrs, level: int) -> Tuple[float, float, int, int, object]:
+def compute_store_extent(store: DGGSDataStore, root_level: int, bbox: Optional[Tuple[float, float, float, float]] = None) -> Tuple[float, float, float, float]:
+   if bbox is not None:
+      logger.info("compute_store_extent using explicit bbox=%s", bbox)
+      return bbox
+
+   dggrs = store.dggrs
+   min_lat, min_lon = 90.0, 180.0
+   max_lat, max_lon = -90.0, -180.0
+   found = False
+   pkgs_checked = 0
+   pkgs_existing = 0
+   roots_found = 0
+   ext = GeoExtent()
+
+   for pkg_path, base_zone_id, _ancestors in iter_packages(store, root_level):
+      pkgs_checked += 1
+      if not os.path.exists(pkg_path):
+         continue
+      pkgs_existing += 1
+      base_zone = DGGRSZone(base_zone_id)
+      for rz in store.iter_roots_for_base(base_zone, root_level, up_to=False):
+         if store.read_and_decode_zone_blob(pkg_path, rz) is None:
+            continue
+         dggrs.getZoneWGS84Extent(rz, ext)
+         min_lat = min(min_lat, float(ext.ll.lat))
+         min_lon = min(min_lon, float(ext.ll.lon))
+         max_lat = max(max_lat, float(ext.ur.lat))
+         max_lon = max(max_lon, float(ext.ur.lon))
+         found = True
+         roots_found += 1
+
+   logger.info(
+      "compute_store_extent root_level=%d pkgs_checked=%d pkgs_existing=%d roots_found=%d found=%s extent=(%.6f, %.6f, %.6f, %.6f)",
+      root_level, pkgs_checked, pkgs_existing, roots_found, found, min_lat, min_lon, max_lat, max_lon
+   )
+
+   if not found:
+      return (-90.0, -180.0, 90.0, 180.0)
+   return (max(-90.0, min_lat), max(-180.0, min_lon), min(90.0, max_lat), min(180.0, max_lon))
+
+def compute_raster_dimensions(dggrs, level: int, extent: Tuple[float, float, float, float]) -> Tuple[float, float, int, int, object]:
+   min_lat, min_lon, max_lat, max_lon = extent
    meters_per_subzone = dggrs.getMetersPerSubZoneFromLevel(level, 0)
    meters_per_degree = 111319.49079327358
    deg_per_pixel = meters_per_subzone / meters_per_degree
-   width = int(math.ceil(360.0 / deg_per_pixel))
-   height = int(math.ceil(180.0 / deg_per_pixel))
-   transform = from_origin(-180.0, 90.0, deg_per_pixel, deg_per_pixel)
+   width = max(1, int(math.ceil((max_lon - min_lon) / deg_per_pixel)))
+   height = max(1, int(math.ceil((max_lat - min_lat) / deg_per_pixel)))
+   transform = from_origin(min_lon, max_lat, deg_per_pixel, deg_per_pixel)
    return meters_per_subzone, deg_per_pixel, width, height, transform
 
 def _lon_ranges_for_extent(min_lon: float, max_lon: float) -> List[Tuple[float, float]]:
@@ -65,7 +106,7 @@ def _lon_ranges_for_extent(min_lon: float, max_lon: float) -> List[Tuple[float, 
 
 def prepare_root(store: DGGSDataStore, dggrs, pkg_path: str, zone: DGGRSZone,
    depth: int, deg_per_pixel: float, width: int, height: int, nodata: float,
-   fields: List[str]
+   fields: List[str], origin_lat: float = 90.0
    ) -> Tuple[Dict[str, np.ndarray], np.ndarray, Dict[int,int], List[Tuple[float,float]], int, int, float]:
    t0 = time.time()
    decoded = store.read_and_decode_zone_blob(pkg_path, zone)
@@ -104,8 +145,8 @@ def prepare_root(store: DGGSDataStore, dggrs, pkg_path: str, zone: DGGRSZone,
 
    lon_ranges = _lon_ranges_for_extent(ll_lon, ur_lon)
 
-   min_y = max(0, int(math.floor((90.0 - ur_lat) / deg_per_pixel - 0.5)))
-   max_y = min(height - 1, int(math.floor((90.0 - ll_lat) / deg_per_pixel - 0.5)))
+   min_y = max(0, int(math.floor((origin_lat - ur_lat) / deg_per_pixel - 0.5)))
+   max_y = min(height - 1, int(math.floor((origin_lat - ll_lat) / deg_per_pixel - 0.5)))
 
    return values_map, subs_ptr, idx_map, lon_ranges, min_y, max_y, decode_s
 
@@ -122,7 +163,8 @@ def _paint_worker(shm_zone_name: str, shm_out_name: str,
    subs_array: np.ndarray, values: np.ndarray,
    nodata: float, null_zone_int: int,
    idx_map: Dict[int,int],
-   band_index: int, n_fields: int):
+   band_index: int, n_fields: int,
+   origin_lon: float = -180.0):
 
    shm_zone = _shm.SharedMemory(name=shm_zone_name)
    zone_grid = np.ndarray((height, width), dtype=np.uint64, buffer=shm_zone.buf)
@@ -135,8 +177,8 @@ def _paint_worker(shm_zone_name: str, shm_out_name: str,
    nod = nodata
 
    for lon_min, lon_max in lon_ranges:
-      min_x = max(0, int(math.floor((lon_min + 180.0) / deg_per_pixel - 0.5)))
-      max_x = min(width - 1, int(math.floor((lon_max + 180.0) / deg_per_pixel - 0.5)))
+      min_x = max(0, int(math.floor((lon_min - origin_lon) / deg_per_pixel - 0.5)))
+      max_x = min(width - 1, int(math.floor((lon_max - origin_lon) / deg_per_pixel - 0.5)))
       if max_x < min_x:
          continue
 
@@ -194,7 +236,9 @@ def _paint_package_worker(pkg_path: str,
    nodata: float,
    null_zone_int: int,
    fields: List[str],
-   n_fields: int):
+   n_fields: int,
+   origin_lon: float = -180.0, origin_lat: float = 90.0):
+
    data_root = worker_config["_data_root"]
    collection = worker_config["collection"]
    collection_config = worker_config["collection_config"]
@@ -206,7 +250,7 @@ def _paint_package_worker(pkg_path: str,
 
    for root_zone in store.iter_roots_for_base(base_zone, root_level, up_to=False):
       values_map, subs_array, idx_map, lon_ranges, min_y, max_y, _decode_s = prepare_root(
-         store, dggrs, pkg_path, root_zone, depth, deg_per_pixel, width, height, nodata, fields
+         store, dggrs, pkg_path, root_zone, depth, deg_per_pixel, width, height, nodata, fields, origin_lat
       )
       if values_map is None: continue
 
@@ -222,20 +266,25 @@ def _paint_package_worker(pkg_path: str,
             subs_array, values,
             nodata, null_zone_int,
             idx_map,
-            band_index, n_fields)
-
+            band_index, n_fields,
+            origin_lon)
 
 # top-level rasterize: streaming, no materialization of all roots
 def rasterize_to_geotiff(store: DGGSDataStore, level: int, outfile: str, workers: int = 8,
    nodata: float = np.finfo(np.float32).max, compress: str = "lzw",
-   debug: bool = False, max_packages: int = 0, fields: Optional[List[str]] = None) -> dict:
+   debug: bool = False, max_packages: int = 0, fields: Optional[List[str]] = None,
+   bbox: Optional[Tuple[float, float, float, float]] = None) -> dict:
+
    start = time.time()
    logger.info("rasterize start level=%d workers=%d", level, workers)
 
    dggrs = store.dggrs
    depth = store.depth
+   root_level = max(0, level - depth)
 
-   meters_per_subzone, deg_per_pixel, width, height, transform = compute_raster_dimensions(dggrs, level)
+   extent = compute_store_extent(store, root_level, bbox=bbox)
+   origin_lon, origin_lat = extent[1], extent[2]
+   meters_per_subzone, deg_per_pixel, width, height, transform = compute_raster_dimensions(dggrs, level, extent)
 
    # determine which fields to include in output
    out_fields = list(fields) if fields is not None else store.fields
@@ -259,7 +308,10 @@ def rasterize_to_geotiff(store: DGGSDataStore, level: int, outfile: str, workers
    out_shared.fill(nodata)
 
    # prefill zone grid in parent
-   prefill_zone_grid(shm_zone.name, dggrs, level, deg_per_pixel, workers=workers)
+   prefill_zone_grid(
+      shm_zone.name, dggrs, level, deg_per_pixel, workers=workers,
+      width=width, height=height, origin_lon=origin_lon, origin_lat=origin_lat
+   )
 
    logger.info("zone grid fill complete")
 
@@ -288,7 +340,8 @@ def rasterize_to_geotiff(store: DGGSDataStore, level: int, outfile: str, workers
             deg_per_pixel, width, height,
             shm_zone.name, shm_out.name,
             float(nodata), null_zone_int,
-            out_fields, n_fields
+            out_fields, n_fields,
+            origin_lon, origin_lat
          )
          futures.append(fut)
 

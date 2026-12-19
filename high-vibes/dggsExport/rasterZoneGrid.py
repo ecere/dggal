@@ -58,7 +58,8 @@ def _proc_initializer(dggrs_impl_addr: int, dggrs_id: Optional[str], shape: Tupl
    globals()["_WORKER_SHAPE"] = shape
 
 def _proc_fill_tile(shm_name: str, level: int, deg_per_pixel: float,
-                    px_min: int, px_max: int, py_min: int, py_max: int):
+                    px_min: int, px_max: int, py_min: int, py_max: int,
+                    origin_lon: float = -180.0, origin_lat: float = 90.0):
    import numpy as _np
    import math as _math
    import dggal as _dggal
@@ -74,8 +75,8 @@ def _proc_fill_tile(shm_name: str, level: int, deg_per_pixel: float,
    deg_to_rad = _math.pi / 180.0
    rad_per_pixel = deg_per_pixel * deg_to_rad
    half_pixel_rad = 0.5 * rad_per_pixel
-   top_lat_rad = 90.0 * deg_to_rad
-   left_lon_rad = -180.0 * deg_to_rad
+   top_lat_rad = origin_lat * deg_to_rad
+   left_lon_rad = origin_lon * deg_to_rad
 
    gp = _GeoPoint()
    gp_impl = gp.impl
@@ -105,22 +106,27 @@ def create_shared_zone_grid(width: int, height: int, null_zone_int: int):
    return zone_grid, shm
 
 def prefill_zone_grid(shm_name: str, dggrs, level: int, deg_per_pixel: float,
-                      workers: int = 8) -> None:
+                      workers: int = 8, width: Optional[int] = None, height: Optional[int] = None,
+                      origin_lon: float = -180.0, origin_lat: float = 90.0) -> None:
    # Prefill the shared zone buffer identified by shm_name. Uses a 4x2 tiling scheme.
    # This function does not unlink the shared memory; caller is responsible for cleanup.
 
    # reconstruct shape from dggrs + level to pass to initializer
-   meters_per_subzone = dggrs.getMetersPerSubZoneFromLevel(level, 0)
-   meters_per_degree = 111319.49079327358
-   deg_per_pixel_local = meters_per_subzone / meters_per_degree
-   # compute width/height consistent with main raster dimensions
-   width = int(math.ceil(360.0 / deg_per_pixel_local))
-   height = int(math.ceil(180.0 / deg_per_pixel_local))
+   if width is None or height is None:
+      meters_per_subzone = dggrs.getMetersPerSubZoneFromLevel(level, 0)
+      meters_per_degree = 111319.49079327358
+      deg_per_pixel_local = meters_per_subzone / meters_per_degree
+      # compute width/height consistent with main raster dimensions
+      width = int(math.ceil(360.0 / deg_per_pixel_local))
+      height = int(math.ceil(180.0 / deg_per_pixel_local))
 
    # build 4x2 tile rects
    tile_rects = []
+   step_x = max(1, int(math.ceil(width / 4)))
+   step_y = max(1, int(math.ceil(height / 2)))
    for tx in range(4):
       for ty in range(2):
+         """
          lon_min = -180.0 + tx * 90.0
          lon_max = lon_min + 90.0
          lat_max = 90.0 - ty * 90.0
@@ -134,6 +140,12 @@ def prefill_zone_grid(shm_name: str, dggrs, level: int, deg_per_pixel: float,
          py_max_f = (90.0 - (lat_min - half)) / deg_per_pixel
          py_min = int(math.ceil(py_min_f)); py_max = int(math.floor(py_max_f))
          py_min = max(0, py_min); py_max = min(height - 1, py_max)
+         """
+         px_min = tx * step_x
+         px_max = min(width - 1, (tx + 1) * step_x - 1)
+         py_min = ty * step_y
+         py_max = min(height - 1, (ty + 1) * step_y - 1)
+
          if px_max >= px_min and py_max >= py_min:
             tile_rects.append((px_min, px_max, py_min, py_max))
 
@@ -151,8 +163,11 @@ def prefill_zone_grid(shm_name: str, dggrs, level: int, deg_per_pixel: float,
       initargs = (0, dggrs_id, (height, width))
 
    with ProcessPoolExecutor(max_workers=workers, initializer=_proc_initializer, initargs=initargs) as ex:
-      futures = [ex.submit(_proc_fill_tile, shm_name, level, deg_per_pixel, px_min, px_max, py_min, py_max)
-                 for (px_min, px_max, py_min, py_max) in tile_rects]
+      futures = [
+         ex.submit(_proc_fill_tile, shm_name, level, deg_per_pixel, px_min, px_max, py_min, py_max, origin_lon, origin_lat)
+         for (px_min, px_max, py_min, py_max) in tile_rects
+      ]
+
       for fut in as_completed(futures):
          fut.result()
 
