@@ -477,6 +477,30 @@ public class RhombicIcosahedral3H : DGGRS
          }
       }
 
+      if(root < 10 && maxDLon >= minDLon)
+      {
+         Radians padLat = (extent.ur.lat - extent.ll.lat) * 0.25 + 1E-5;
+         Radians padLon = (maxDLon - minDLon) * 0.25 + 1E-5;
+
+         extent.ll.lat -= padLat;
+         extent.ur.lat += padLat;
+         if(extent.ll.lat < -Pi/2) extent.ll.lat = -Pi/2;
+         if(extent.ur.lat >  Pi/2) extent.ur.lat =  Pi/2;
+
+         if(maxDLon - minDLon + 2 * padLon >= 2 * Pi)
+         {
+            extent.ll.lon = -Pi;
+            extent.ur.lon = Pi;
+         }
+         else
+         {
+            extent.ll.lon -= padLon;
+            extent.ur.lon += padLon;
+            if(extent.ll.lon < -Pi) extent.ll.lon += 2 * Pi;
+            if(extent.ur.lon >  Pi) extent.ur.lon -= 2 * Pi;
+         }
+      }
+
       if(root == 10)
       {
          // "North" pole
