@@ -200,7 +200,7 @@ public class HEALPix_NUNIQ : HEALPix
       HPNUNIQZone nuZone = (HPNUNIQZone)zone;
       HPZone nativeZone = (HPZone)HEALPix::getZonePrimaryParent(nuZone.hpZone);
       if(nativeZone != nullZone)
-         HPNUNIQZone::fromHPZone(nativeZone);
+         return HPNUNIQZone::fromHPZone(nativeZone);
       return nullZone;
    }
 

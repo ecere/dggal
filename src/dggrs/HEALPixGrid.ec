@@ -220,6 +220,11 @@ public class HEALPix : DGGRS
       return parents[0] != nullZone;
    }
 
+   DGGRSZone getZonePrimaryParent(HPZone zone)
+   {
+      return zone.parent;
+   }
+
    int getZoneChildren(HPZone zone, HPZone * children)
    {
       return zone.getChildren(children);
