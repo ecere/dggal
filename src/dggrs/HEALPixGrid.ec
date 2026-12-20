@@ -662,11 +662,19 @@ public class HEALPix : DGGRS
       int i;
       double midX = (e.tl.x + e.br.x) / 2;
       double midY = (e.tl.y + e.br.y) / 2;
+      bool hasEast = false;
 
       pj.inverse({ e.tl.x, midY }, v[0], false);
       pj.inverse({ midX, e.br.y }, v[1], false);
       pj.inverse({ e.br.x, midY }, v[2], false);
       pj.inverse({ midX, e.tl.y }, v[3], false);
+
+      for(i = 0; i < 4; i++)
+         if(fabs(fabs((Radians)v[i].lat) - Pi/2) > 1E-11 && (Radians)v[i].lon > 1E-11)
+         {
+            hasEast = true;
+            break;
+         }
 
       value.clear();
       for(i = 0; i < 4; i++)
@@ -676,8 +684,11 @@ public class HEALPix : DGGRS
 
          if(fabs(fabs((Radians)v[i].lat) - Pi/2) > 1E-11)
          {
-            if(v[i].lon < value.ll.lon) value.ll.lon = v[i].lon;
-            if(v[i].lon > value.ur.lon) value.ur.lon = v[i].lon;
+            Radians lon = v[i].lon;
+            if(hasEast && lon <= -Pi + 1E-11)
+               lon += 2 * Pi;
+            if(lon < value.ll.lon) value.ll.lon = lon;
+            if(lon > value.ur.lon) value.ur.lon = lon;
          }
       }
       if(value.ur.lon - value.ll.lon > Pi)
