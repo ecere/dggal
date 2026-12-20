@@ -843,20 +843,57 @@ public class RhombicIcosahedral3H : DGGRS
             double x = tl.x + xi * z;
             int rootX = (int)(x + 1E-11);
             int col = (int)(tl.x * power + xi + 1E-11);
-            int d = rootY - rootX;
+            // Keep rY and r local to xi so cut-seam wraps do not corrupt the rest of this yi scanline
+            int rY = rootY;
+            int r = row;
+            int d = rY - rootX;
+
+            // Hexagons (A on even levels; B/C/D on odd levels) are anchored to a sub-rhombus's
+            // top-left corner and bleed up/left. Wrap 1 cell past the 5x6 cut edges (d == -1,
+            // x == 5, or d == 2) into the adjacent rhombus so hexagons bleeding back are included:
+            if(d == -1 && col == (int)((rY + 1) * power))
+            {
+               // Northern seams (right edge of top rhombus 2*rY -> top edge of rhombus 2*((rY+1)%5))
+               int nextK = (rY + 1) % 5;
+               col = (int)((nextK + rY + 1) * power - 1 - row);
+               rootX = nextK;
+               rY = nextK;
+               r = (int)(nextK * power);
+               d = 0;
+            }
+            else if(col == (int)(5 * power) && rY == 5)
+            {
+               // Eastern x=5 vertical wrap seam (right edge of rhombus 9 -> left edge of rhombus 0)
+               rootX = 0;
+               rY = 0;
+               r = (int)(row - 5 * power);
+               col = 0;
+               d = 0;
+            }
+            else if(d == 2 && r == (int)((rootX + 2) * power))
+            {
+               // Southern seams (bottom edge of rhombus 2*rootX+1 -> left edge of rhombus 2*((rootX+1)%5)+1)
+               int nextK = (rootX + 1) % 5;
+               r = (int)((nextK + rootX + 2) * power - 1 - col);
+               rootX = nextK;
+               rY = nextK + 1;
+               col = (int)(nextK * power);
+               d = 1;
+            }
+
             if(rootX < 5 && (d == 0 || d == 1))
             {
                int nHexes = 0, h;
                I3HZone hexes[4];
 
-               hexes[nHexes++] = I3HZone::fromI9R(i9RLevel, row, col, hexSubLevel ? 'B' : 'A', 0);
+               hexes[nHexes++] = I3HZone::fromI9R(i9RLevel, r, col, hexSubLevel ? 'B' : 'A', 0);
                if(hexes[nHexes-1] == nullZone)
                   continue; // This should no longer happen...
 
                if(hexSubLevel)
                {
-                  hexes[nHexes++] = I3HZone::fromI9R(i9RLevel, row, col, 'C', 0);
-                  hexes[nHexes++] = I3HZone::fromI9R(i9RLevel, row, col, 'D', 0);
+                  hexes[nHexes++] = I3HZone::fromI9R(i9RLevel, r, col, 'C', 0);
+                  hexes[nHexes++] = I3HZone::fromI9R(i9RLevel, r, col, 'D', 0);
                }
 
                for(h = 0; h < nHexes; h++)
