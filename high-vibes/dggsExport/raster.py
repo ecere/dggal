@@ -69,10 +69,16 @@ def compute_store_extent(store: DGGSDataStore, root_level: int, bbox: Optional[T
          if store.read_and_decode_zone_blob(pkg_path, rz) is None:
             continue
          dggrs.getZoneWGS84Extent(rz, ext)
+         ll_lon = float(ext.ll.lon)
+         ur_lon = float(ext.ur.lon)
+         if ur_lon < ll_lon:
+            min_lon = -180.0
+            max_lon = 180.0
+         else:
+            min_lon = min(min_lon, ll_lon)
+            max_lon = max(max_lon, ur_lon)
          min_lat = min(min_lat, float(ext.ll.lat))
-         min_lon = min(min_lon, float(ext.ll.lon))
          max_lat = max(max_lat, float(ext.ur.lat))
-         max_lon = max(max_lon, float(ext.ur.lon))
          found = True
          roots_found += 1
 
@@ -83,15 +89,29 @@ def compute_store_extent(store: DGGSDataStore, root_level: int, bbox: Optional[T
 
    if not found:
       return (-90.0, -180.0, 90.0, 180.0)
-   return (max(-90.0, min_lat), max(-180.0, min_lon), min(90.0, max_lat), min(180.0, max_lon))
+   min_lat = -90.0 if abs(min_lat + 90.0) < 1e-9 else max(-90.0, min_lat)
+   min_lon = -180.0 if abs(min_lon + 180.0) < 1e-9 else max(-180.0, min_lon)
+   max_lat = 90.0 if abs(max_lat - 90.0) < 1e-9 else min(90.0, max_lat)
+   max_lon = 180.0 if abs(max_lon - 180.0) < 1e-9 else min(180.0, max_lon)
+   return (min_lat, min_lon, max_lat, max_lon)
 
 def compute_raster_dimensions(dggrs, level: int, extent: Tuple[float, float, float, float]) -> Tuple[float, float, int, int, object]:
    min_lat, min_lon, max_lat, max_lon = extent
+   span_lon = max_lon - min_lon
+   span_lat = max_lat - min_lat
    meters_per_subzone = dggrs.getMetersPerSubZoneFromLevel(level, 0)
    meters_per_degree = 111319.49079327358
-   deg_per_pixel = meters_per_subzone / meters_per_degree
-   width = max(1, int(math.ceil((max_lon - min_lon) / deg_per_pixel)))
-   height = max(1, int(math.ceil((max_lat - min_lat) / deg_per_pixel)))
+   approx_deg = meters_per_subzone / meters_per_degree
+
+   if abs(span_lon - 2.0 * span_lat) < 1e-9:
+      height = max(1, int(math.ceil(span_lat / approx_deg)))
+      width = height * 2
+      deg_per_pixel = span_lon / width
+   else:
+      width = max(1, int(math.ceil(span_lon / approx_deg)))
+      height = max(1, int(math.ceil(span_lat / approx_deg)))
+      deg_per_pixel = min(span_lon / width, span_lat / height)
+
    transform = from_origin(min_lon, max_lat, deg_per_pixel, deg_per_pixel)
    return meters_per_subzone, deg_per_pixel, width, height, transform
 
@@ -145,8 +165,8 @@ def prepare_root(store: DGGSDataStore, dggrs, pkg_path: str, zone: DGGRSZone,
 
    lon_ranges = _lon_ranges_for_extent(ll_lon, ur_lon)
 
-   min_y = max(0, int(math.floor((origin_lat - ur_lat) / deg_per_pixel - 0.5)))
-   max_y = min(height - 1, int(math.floor((origin_lat - ll_lat) / deg_per_pixel - 0.5)))
+   min_y = max(0, int(math.floor((origin_lat - ur_lat) / deg_per_pixel)))
+   max_y = min(height - 1, int(math.ceil((origin_lat - ll_lat) / deg_per_pixel)) - 1)
 
    return values_map, subs_ptr, idx_map, lon_ranges, min_y, max_y, decode_s
 
@@ -177,8 +197,8 @@ def _paint_worker(shm_zone_name: str, shm_out_name: str,
    nod = nodata
 
    for lon_min, lon_max in lon_ranges:
-      min_x = max(0, int(math.floor((lon_min - origin_lon) / deg_per_pixel - 0.5)))
-      max_x = min(width - 1, int(math.floor((lon_max - origin_lon) / deg_per_pixel - 0.5)))
+      min_x = max(0, int(math.floor((lon_min - origin_lon) / deg_per_pixel)))
+      max_x = min(width - 1, int(math.ceil((lon_max - origin_lon) / deg_per_pixel)) - 1)
       if max_x < min_x:
          continue
 
