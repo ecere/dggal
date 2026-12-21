@@ -301,6 +301,7 @@ def rasterize_to_geotiff(store: DGGSDataStore, level: int, outfile: str, workers
    dggrs = store.dggrs
    depth = store.depth
    root_level = max(0, level - depth)
+   target_depth = level - root_level
 
    extent = compute_store_extent(store, root_level, bbox=bbox)
    origin_lon, origin_lat = extent[1], extent[2]
@@ -356,7 +357,7 @@ def rasterize_to_geotiff(store: DGGSDataStore, level: int, outfile: str, workers
          fut = ex.submit(
             _paint_package_worker,
             pkg_path, base_zone_id, base_ancestors_ids,
-            worker_config, root_level, depth,
+            worker_config, root_level, target_depth,
             deg_per_pixel, width, height,
             shm_zone.name, shm_out.name,
             float(nodata), null_zone_int,
