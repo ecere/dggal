@@ -1,0 +1,69 @@
+{
+   "Version" : 0.2,
+   "ModuleName" : "dggsStore",
+   "Options" : {
+      "Warnings" : "All",
+      "TargetType" : "SharedLibrary",
+      "TargetFileName" : "dggsStore"
+   },
+   "Configurations" : [
+      {
+         "Name" : "Debug",
+         "Options" : {
+            "Debug" : true,
+            "Optimization" : "None",
+            "PreprocessorDefinitions" : [
+               "_DEBUG"
+            ],
+            "Libraries" : [
+               "ecrt"
+            ],
+            "FastMath" : false
+         }
+      },
+      {
+         "Name" : "Release",
+         "Options" : {
+            "Debug" : true,
+            "Optimization" : "Speed",
+            "Libraries" : [
+               "ecrt"
+            ],
+            "FastMath" : true
+         }
+      },
+      {
+         "Name" : "Static",
+         "Options" : {
+            "Debug" : true,
+            "Optimization" : "None",
+            "PreprocessorDefinitions" : [
+               "EC_STATIC"
+            ],
+            "TargetType" : "StaticLibrary",
+            "FastMath" : true
+         }
+      },
+      {
+         "Name" : "MemoryGuard",
+         "Options" : {
+            "Debug" : true,
+            "MemoryGuard" : true
+         }
+      }
+   ],
+   "Files" : [
+      {
+         "Folder" : "extras",
+         "Files" : [
+            "gunzip.ec",
+            "ubjson.ec"
+         ]
+      },
+      "dggsStore.ec"
+   ],
+   "ResourcesPath" : "",
+   "Resources" : [
+
+   ]
+}
