@@ -139,7 +139,7 @@ OFLAGS += \
 
 ifdef WINDOWS_TARGET
 OFLAGS += \
-	$(if $(EC_SDK_SRC)/deps/zlib-1.2.8/obj/release.$(PLATFORM)$(COMPILER_SUFFIX),-L$(call quote_path,$(EC_SDK_SRC)/deps/zlib-1.2.8/obj/release.$(PLATFORM)$(COMPILER_SUFFIX)),) \
+	$(if $(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX),-L$(call quote_path,$(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX)),) \
 	-static-libgcc
 LIBS += \
 	-Wl,-Bdynamic \

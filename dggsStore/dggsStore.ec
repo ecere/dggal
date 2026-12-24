@@ -13,7 +13,17 @@ import "ubjson"
 private:
 
 #if defined(__WIN32__)
+#define WIN32_LEAN_AND_MEAN
+#define GetFreeSpace _GetFreeSpace
+#define String String_
+#define GetObject GetObject_
+#define Size Size_
+
 #include <windows.h>
+#undef String
+#undef GetFreeSpace
+#undef GetObject
+#undef Size
 static int64 getNumCPUs()
 {
    SYSTEM_INFO si;
