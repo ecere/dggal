@@ -133,9 +133,11 @@ PRJ_CFLAGS += \
 ECFLAGS += -module $(MODULE)
 # PLATFORM-SPECIFIC OPTIONS
 
+OFLAGS += \
+	$(if $(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX),-L$(call quote_path,$(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX)),)
+
 ifdef WINDOWS_TARGET
 OFLAGS += \
-	$(if $(EC_SDK_SRC)/deps/zlib-1.2.8/obj/release.$(PLATFORM)$(COMPILER_SUFFIX),-L$(call quote_path,$(EC_SDK_SRC)/deps/zlib-1.2.8/obj/release.$(PLATFORM)$(COMPILER_SUFFIX)),) \
 	$(if $(EC_SDK_SRC)/obj/$(PLATFORM)$(COMPILER_SUFFIX)/bin,-L$(call quote_path,$(EC_SDK_SRC)/obj/$(PLATFORM)$(COMPILER_SUFFIX)/bin),) \
 	-static-libgcc
 else

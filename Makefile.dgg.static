@@ -135,12 +135,11 @@ ECFLAGS += -module $(MODULE)
 # PLATFORM-SPECIFIC OPTIONS
 
 OFLAGS += \
-	$(if $(EC_SDK_SRC)/obj/$(PLATFORM)$(COMPILER_SUFFIX)/lib,-L$(call quote_path,$(EC_SDK_SRC)/obj/$(PLATFORM)$(COMPILER_SUFFIX)/lib),)
+	$(if $(EC_SDK_SRC)/obj/$(PLATFORM)$(COMPILER_SUFFIX)/lib,-L$(call quote_path,$(EC_SDK_SRC)/obj/$(PLATFORM)$(COMPILER_SUFFIX)/lib),) \
+	$(if $(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX),-L$(call quote_path,$(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX)),)
 
 ifdef WINDOWS_TARGET
-OFLAGS += \
-	$(if $(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX),-L$(call quote_path,$(EC_SDK_SRC)/deps/zlib/obj/release.$(PLATFORM)$(COMPILER_SUFFIX)),) \
-	-static-libgcc
+OFLAGS += -static-libgcc
 LIBS += \
 	-Wl,-Bdynamic \
 	$(call _L,winmm) \
