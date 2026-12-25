@@ -13,13 +13,17 @@ mkdir dgbuild
 cd dgbuild
 
 echo Fetching eC core development environment...
-git clone -b main --single-branch https://github.com/ecere/eC.git
+git clone -b main --single-branch --recurse-submodules https://github.com/ecere/eC.git
 
 echo Fetching DGGAL...
 git clone -b main --single-branch https://github.com/ecere/dggal.git
 
-echo Building eC development environment...
 cd eC
+echo Building zlib...
+cd deps\zlib
+mingw32-make -j4
+cd ..\..
+echo Building eC development environment...
 mingw32-make -j4
 
 echo Building DGGAL...
