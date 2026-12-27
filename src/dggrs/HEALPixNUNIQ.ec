@@ -152,7 +152,7 @@ public class HEALPix_NUNIQ : HEALPix
    public int getZoneNeighbors(DGGRSZone zone, DGGRSZone * neighbors, int * nbType)
    {
       HPNUNIQZone nuZone = (HPNUNIQZone)zone;
-      HPZone nativeNeighbors[10];
+      HPZone nativeNeighbors[4];
       int count = HEALPix::getZoneNeighbors(nuZone.hpZone, (DGGRSZone *)nativeNeighbors, nbType);
       if(count > 0)
       {
@@ -184,7 +184,7 @@ public class HEALPix_NUNIQ : HEALPix
    public int getZoneParents(DGGRSZone zone, DGGRSZone * parents)
    {
       HPNUNIQZone nuZone = (HPNUNIQZone)zone;
-      HPZone nativeParents[10];
+      HPZone nativeParents[1];
       int count = HEALPix::getZoneParents(nuZone.hpZone, (DGGRSZone *)nativeParents);
       if(count > 0)
       {
@@ -207,7 +207,7 @@ public class HEALPix_NUNIQ : HEALPix
    public int getZoneChildren(DGGRSZone zone, DGGRSZone * children)
    {
       HPNUNIQZone nuZone = (HPNUNIQZone)zone;
-      HPZone nativeChildren[10];
+      HPZone nativeChildren[4];
       int count = HEALPix::getZoneChildren(nuZone.hpZone, (DGGRSZone *)nativeChildren);
       if(count > 0)
       {
