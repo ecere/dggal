@@ -73,7 +73,7 @@ static int zoneInfo(DGGRS dggrs, DGGRSZone zone, Map<String, const String> optio
 
    PrintLn($"Textual Zone ID: ", zoneID);
    Print($"64-bit integer ID: ", (uint64)zone, " (");
-   printf(FORMAT64HEX, zone);
+   { const char * fmt = FORMAT64HEX; printf(fmt, zone); }
    PrintLn(")");
    PrintLn("");
    PrintLn($"Level ", level, $" zone (", nEdges, $" edges", isCentroidChild ? $", centroid child)" : ")");

@@ -221,13 +221,15 @@ public class HEALPix_NUNIQ : HEALPix
    public void getZoneTextID(DGGRSZone zone, String zoneID)
    {
       HPNUNIQZone nuZone = (HPNUNIQZone)zone;
-      sprintf(zoneID, FORMAT64U, nuZone.nuniq);
+      const char * fmt = FORMAT64U;
+      sprintf(zoneID, fmt, nuZone.nuniq);
    }
 
    public DGGRSZone getZoneFromTextID(const String zoneID)
    {
       uint64 val = 0;
-      if(zoneID && sscanf(zoneID, FORMAT64U, &val) == 1 &&
+      const char * fmt = FORMAT64U;
+      if(zoneID && sscanf(zoneID, fmt, &val) == 1 &&
          val >= 4 && val < (1LL << (2*26 + 4))) // upper bound is also: (1LL << 56)
       {
          return (DGGRSZone)HPNUNIQZone { nuniq = val };

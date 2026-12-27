@@ -339,8 +339,8 @@ public class HEALPix : DGGRS
       int level = zone.level;
       int root = zone.rootRhombus;
       uint64 subIndex = zone.subIndex;
-      sprintf(zoneID, __runtimePlatform == win32 ? "%c%X-%I64X" : "%c%X-%llX",
-         (char)(level + 'A'), root, subIndex);
+      const char * fmt = __runtimePlatform == win32 ? "%c%X-%I64X" : "%c%X-%llX";
+      sprintf(zoneID, fmt, (char)(level + 'A'), root, subIndex);
    }
 
    DGGRSZone getZoneFromTextID(const String zoneID)
@@ -349,8 +349,9 @@ public class HEALPix : DGGRS
       char levelChar;
       uint root;
       uint64 ix;
+      const char * fmt = __runtimePlatform == win32 ? "%c%X-%I64X" : "%c%X-%llX";
 
-      if(sscanf(zoneID, __runtimePlatform == win32 ? "%c%X-%I64X" : "%c%X-%llX", &levelChar, &root, &ix) == 3 &&
+      if(sscanf(zoneID, fmt, &levelChar, &root, &ix) == 3 &&
          levelChar >= 'A' && levelChar <= 'Z' && root <= 0xB)
       {
          int level = levelChar - 'A';

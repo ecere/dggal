@@ -946,8 +946,9 @@ private:
       char levelChar, subHex;
       uint64 ix = 0;
       uint root;
+      const char * fmt = __runtimePlatform == win32 ? "%c%X-%I64X-%c" : "%c%X-%llX-%c";
 
-      if(sscanf(zoneID, __runtimePlatform == win32 ? "%c%X-%I64X-%c" : "%c%X-%llX-%c",
+      if(sscanf(zoneID, fmt,
          &levelChar, &root, &ix, &subHex) == 4 && root < 12 && levelChar >= 'A' && levelChar <= 'V' && subHex >= 'A' && subHex <= 'H')
       {
          int l49r = (levelChar - 'A') / 2;

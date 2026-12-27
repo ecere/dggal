@@ -573,9 +573,8 @@ private:
          int root = rowOP + colOP;
          int y = (int)(row - rowOP * p), x = (int)(col - colOP * p);
          uint64 ix = y * p + x;
-         sprintf(zoneID,
-            __runtimePlatform == win32 ? "%c%d-%I64X" : "%c%d-%llX",
-            'A' + level, root, ix);
+         const char * fmt = __runtimePlatform == win32 ? "%c%d-%I64X" : "%c%d-%llX";
+         sprintf(zoneID, fmt, 'A' + level, root, ix);
       }
    }
 
@@ -601,8 +600,9 @@ private:
       uint root;
       uint64 ix;
       int row, col, l4r = -1;
+      const char * fmt = __runtimePlatform == win32 ? "%c%d-%I64X" : "%c%d-%llX";
 
-      if(sscanf(zoneID, __runtimePlatform == win32 ? "%c%d-%I64X" : "%c%d-%llX", &levelChar, &root, &ix) == 3)
+      if(sscanf(zoneID, fmt, &levelChar, &root, &ix) == 3)
       {
          l4r = iLRC4FromLRtI(levelChar, root, ix, &row, &col);
          if(l4r != -1)

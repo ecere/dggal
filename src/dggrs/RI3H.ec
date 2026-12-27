@@ -1023,8 +1023,9 @@ private:
       uint64 ix;
       char subHex;
       int row, col, l9r = -1;
+      const char * fmt = __runtimePlatform == win32 ? "%c%X-%I64X-%c" : "%c%X-%llX-%c";
 
-      if(sscanf(zoneID, __runtimePlatform == win32 ? "%c%X-%I64X-%c" : "%c%X-%llX-%c",
+      if(sscanf(zoneID, fmt,
          &levelChar, &root, &ix, &subHex) == 4)
          l9r = root < 10 ? iLRCFromLRtI(levelChar, root, ix, &row, &col) : (root <= 12 && !ix && levelChar >= 'A' && levelChar <= 'Q' ? (levelChar - 'A') : -1);
       if(l9r != -1 && (root <= 9 || !ix) && validate(l9r, root, row, col, subHex))
@@ -1052,9 +1053,8 @@ private:
          uint root = this.rootRhombus;
          uint64 ix = this.rhombusIX;
          char subHex = (char)(this.subHex + 'A');
-         sprintf(zoneID,
-            __runtimePlatform == win32 ? "%c%X-%I64X-%c" : "%c%X-%llX-%c",
-            'A' + l9r, root, ix, subHex);
+         const char * fmt = __runtimePlatform == win32 ? "%c%X-%I64X-%c" : "%c%X-%llX-%c";
+         sprintf(zoneID, fmt, 'A' + l9r, root, ix, subHex);
       }
    }
 
