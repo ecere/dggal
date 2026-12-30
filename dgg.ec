@@ -119,9 +119,10 @@ class DGGAL : Application
       else if(!strcmpi(argv[0], "vz7") || !strcmpi(argv[0], "ivea7h_z7")) dggrsClass = class(IVEA7H_Z7), cmdArg = 1;
       else if(!strcmpi(argv[0], "v4r") || !strcmpi(argv[0], "ivea4r")) dggrsClass = class(IVEA4R), cmdArg = 1;
 
+#ifndef SLIM_DGG
       else if(!strcmpi(argv[0], "g3h") || !strcmpi(argv[0], "gpp3h"))  dggrsClass = class(GPP3H), cmdArg = 1;
       else if(!strcmpi(argv[0], "b3h") || !strcmpi(argv[0], "bcta3h")) dggrsClass = class(BCTA3H), cmdArg = 1;
-
+#endif
       else if(!strcmpi(argv[0], "ggg") || !strcmpi(argv[0], "gnosis")) dggrsClass = class(GNOSISGlobalGrid), cmdArg = 1;
 
       else if(!strcmpi(argv[0], "rhp") || !strcmpi(argv[0], "rHEALPix")) dggrsClass = class(rHEALPix), cmdArg = 1;
@@ -175,9 +176,10 @@ class DGGAL : Application
                   else if(!strcmpi(arg, "HEALPix"))  dggrsClass = class(HEALPix);
                   else if(!strcmpi(arg, "NUNIQ") || !strcmpi(arg, "HEALPix_NUNIQ"))
                      dggrsClass = class(HEALPix_NUNIQ);
-
+#ifndef SLIM_DGG
                   else if(!strcmpi(arg, "GPP3H"))    dggrsClass = class(GPP3H);
                   else if(!strcmpi(arg, "BCTA3H"))   dggrsClass = class(BCTA3H);
+#endif
 
                   else if(!strcmpi(arg, "togeo"))
                      command = togeo;

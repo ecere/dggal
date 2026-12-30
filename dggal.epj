@@ -88,10 +88,30 @@
                   "GNOSISGlobalGrid.ec",
                   "ISEA9R.ec",
                   "ISEA3H.ec",
-                  "GPP3H.ec",
+                  {
+                     "FileName" : "GPP3H.ec",
+                     "Configurations" : [
+                        {
+                           "Name" : "Slim",
+                           "Options" : {
+                              "ExcludeFromBuild" : true
+                           }
+                        }
+                     ]
+                  },
                   "IVEA3H.ec",
                   "IVEA9R.ec",
-                  "BCTA3H.ec",
+                  {
+                     "FileName" : "BCTA3H.ec",
+                     "Configurations" : [
+                        {
+                           "Name" : "Slim",
+                           "Options" : {
+                              "ExcludeFromBuild" : true
+                           }
+                        }
+                     ]
+                  },
                   "RTEA3H.ec",
                   "RTEA9R.ec",
                   "rHEALPixGrid.ec",
@@ -116,7 +136,17 @@
                "Files" : [
                   "ri5x6.ec",
                   "authalic.ec",
-                  "barycentric5x6.ec",
+                  {
+                     "FileName" : "barycentric5x6.ec",
+                     "Configurations" : [
+                        {
+                           "Name" : "Slim",
+                           "Options" : {
+                              "ExcludeFromBuild" : true
+                           }
+                        }
+                     ]
+                  },
                   "icoVertexGreatCircle.ec",
                   "rHEALPix.ec"
                ]
