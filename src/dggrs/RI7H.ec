@@ -47,7 +47,7 @@ public class RhombicIcosahedral7H : DGGRS
    // DGGH
    uint64 countZones(int level)
    {
-      return (uint64)(10 * POW7(level) + 2);
+      return level >= 0 && level <= 21 ? (uint64)(10 * POW7(level) + 2) : 0;
    }
 
    int getMaxDGGRSZoneLevel() { return 19; }
@@ -848,7 +848,7 @@ public class RhombicIcosahedral7H : DGGRS
 /*static*/ uint64 powersOf7[] = { 1, 7, 49, 343, 2401, 16807, 117649, 823543, 5764801, 40353607, 282475249, 1977326743,
    13841287201LL, 96889010407LL, 678223072849LL, 4747561509943LL, 33232930569601LL,
    232630513987207LL, 1628413597910449LL, 11398895185373143LL, 79792266297612001LL,
-   558545864083284007LL, 3909821048582988049LL, 8922003266371364727LL, 7113790643470898241LL
+   558545864083284007LL, 3909821048582988049LL
 };
 
 enum I7HNeighbor
@@ -3131,11 +3131,11 @@ private:
    }
 #endif
 
-   int64 getSubZonesCount(int rDepth)
+   uint64 getSubZonesCount(int rDepth)
    {
-      if(rDepth > 0)
+      if(rDepth > 0 && rDepth <= 22)
       {
-         int64 nHexSubZones;
+         uint64 nHexSubZones;
 
          if(rDepth & 1)
          {
@@ -3181,9 +3181,9 @@ private:
          else
                                        // https://oeis.org/A024075
             nHexSubZones = POW7(rDepth) + POW7(rDepth/2) - 1;
-         return (nHexSubZones * nPoints + 5) / 6;
+         return nPoints == 6 ? nHexSubZones : nHexSubZones - nHexSubZones / 6;
       }
-      return 1;
+      return rDepth == 0 ? 1 : 0;
    }
 
    I7HZone getFirstSubZone(int rDepth)

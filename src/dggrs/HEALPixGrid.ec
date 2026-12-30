@@ -180,7 +180,7 @@ public class HEALPix : DGGRS
 
    uint64 countZones(int level)
    {
-      return (uint64)(12 * (pow(4, level)) + POW_EPSILON);
+      return (level >= 0 && level <= 30) ? (12ULL << (2 * level)) : 0;
    }
 
    double getZoneArea(HPZone zoneID)
@@ -202,7 +202,7 @@ public class HEALPix : DGGRS
 
    uint64 countSubZones(HPZone zone, int depth)
    {
-      return 1LL << (2 * depth);
+      return (depth >= 0 && depth <= 31) ? (1ULL << (2 * depth)) : 0;
    }
 
    int getZoneLevel(HPZone zone)

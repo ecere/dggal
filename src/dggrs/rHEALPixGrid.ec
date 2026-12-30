@@ -10,9 +10,10 @@ static define POW_EPSILON = 0.1;
 
 define RHP_MAX_VERTICES = 200; // * 1024;
 
-extern uint64 powersOf3[34]; // in RI3H.ec
+extern uint64 powersOf3[41]; // in RI3H.ec
 
 #define POW3(x) ((x) < sizeof(powersOf3) / sizeof(powersOf3[0]) ? (uint64)powersOf3[x] : (uint64)(pow(3, x) + POW_EPSILON))
+#define POW9(x) POW3((x)*2)
 
 public class RHPZone : private DGGRSZone
 {
@@ -100,7 +101,7 @@ public class rHEALPix : DGGRS
 
    uint64 countZones(int level)
    {
-      return (uint64)(6 * (pow(9, level)) + POW_EPSILON);
+      return (level >= 0 && level <= 19) ? 6ULL * POW9(level) : 0;
    }
 
    double getZoneArea(RHPZone zoneID)
@@ -122,7 +123,7 @@ public class rHEALPix : DGGRS
 
    uint64 countSubZones(RHPZone zone, int depth)
    {
-      return (uint64)(pow(9, depth) + POW_EPSILON);
+      return (depth >= 0 && depth <= 20) ? POW9(depth) : 0;
    }
 
    int getZoneLevel(RHPZone zone)

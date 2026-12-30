@@ -504,12 +504,12 @@ public class RI7H_Z7 : RhombicIcosahedral7H
 {
    uint64 countSubZones(Z7Zone zone, int rDepth)
    {
-      if(rDepth > 0)
+      if(rDepth > 0 && rDepth <= 22)
       {
-         int64 nHexSubZones = POW7(rDepth) + ((rDepth & 1) ? 5 * POW7((rDepth-1)/2) + 1 : POW7(rDepth/2) - 1);
-         return (nHexSubZones * zone.nPoints + 5) / 6;
+         uint64 nHexSubZones = POW7(rDepth) + ((rDepth & 1) ? 5 * POW7((rDepth-1)/2) + 1 : POW7(rDepth/2) - 1);
+         return zone.nPoints == 6 ? nHexSubZones : nHexSubZones - nHexSubZones / 6;
       }
-      return 1;
+      return rDepth == 0 ? 1 : 0;
    }
 
    int getZoneLevel(Z7Zone zone)

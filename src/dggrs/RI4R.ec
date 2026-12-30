@@ -19,7 +19,7 @@ public class RhombicIcosahedral4R : DGGRS
 
    uint64 countZones(int level)
    {
-      return (uint64)(10 * (1LL << (level<<1)));
+      return level >= 0 && level <= 30 ? (uint64)(10 * (1LL << (level<<1))) : 0;
    }
 
    __attribute__ ((optimize("-fno-unsafe-math-optimizations")))
@@ -48,7 +48,7 @@ public class RhombicIcosahedral4R : DGGRS
 
    uint64 countSubZones(I4RZone zone, int depth)
    {
-      return (uint64)(1LL << (depth << 1));
+      return (depth >= 0 && depth <= 31) ? (1ULL << (depth << 1)) : 0;
    }
 
    int getZoneLevel(I4RZone zone)

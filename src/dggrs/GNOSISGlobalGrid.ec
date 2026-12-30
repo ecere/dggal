@@ -29,7 +29,7 @@ public class GNOSISGlobalGrid : DGGRS
    // DGGH
    uint64 countZones(int level)
    {
-      return 8LL * GGGZone { }.getSubZonesCount(level);
+      return (level >= 0 && level <= 30) ? 8ULL * GGGZone { }.getSubZonesCount(level) : 0;
    }
 
    int getMaxDGGRSZoneLevel() { return maxGGGZoomLevel; }
@@ -682,25 +682,27 @@ private:
       return toClassic().isValid() && !(col % (1 << getCoalesceShift()));
    }
 
-   int64 getSubZonesCount(int depth)
+   uint64 getSubZonesCount(int depth)
    {
-      int64 count;
+      uint64 count;
 
-      if(depth > 0)
+      if(depth < 0 || depth > 31)
+         count = 0;
+      else if(depth > 0)
       {
          int level = this.level, row = this.row;
 
-         if(!row || row == ((2LL << level)-1))
+         if(!row || row == ((2ULL << level)-1))
             // https://oeis.org/A007583
             /*
             count = 3;
             while(--depth)
                count += 2 * (pow(4, depth)) + POW_EPSILON;
             */
-            count = ((1LL << (2*depth + 1)) + 1)/3;
+            count = ((1ULL << (2*depth + 1)) + 1)/3;
          else
             // count = (int)(pow(4, depth) + POW_EPSILON);
-            count = 1LL << depth, count *= count;
+            count = 1ULL << (2 * depth);
       }
       else
          count = 1;

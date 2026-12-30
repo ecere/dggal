@@ -11,7 +11,7 @@ import "ri5x6"
 #define POW3(x) ((x) < sizeof(powersOf3) / sizeof(powersOf3[0]) ? (uint64)powersOf3[x] : (uint64)(pow(3, x) + POW_EPSILON))
 #define POW9(x) POW3((x)*2)
 
-extern uint64 powersOf3[34]; // in RI3H.ec
+extern uint64 powersOf3[41]; // in RI3H.ec
 
 static define POW_EPSILON = 0.1;
 
@@ -24,7 +24,7 @@ public class RhombicIcosahedral9R : DGGRS
 
    uint64 countZones(int level)
    {
-      return (uint64)(10 * POW9(level));
+      return level >= 0 && level <= 19 ? (uint64)(10 * POW9(level)) : 0;
    }
 
    __attribute__ ((optimize("-fno-unsafe-math-optimizations")))
@@ -53,7 +53,7 @@ public class RhombicIcosahedral9R : DGGRS
 
    uint64 countSubZones(I9RZone zone, int depth)
    {
-      return POW9(depth);
+      return (depth >= 0 && depth <= 20) ? POW9(depth) : 0;
    }
 
    int getZoneLevel(I9RZone zone)

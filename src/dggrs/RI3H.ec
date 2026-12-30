@@ -46,7 +46,7 @@ public class RhombicIcosahedral3H : DGGRS
    // DGGH
    uint64 countZones(int level)
    {
-      return (uint64)(10 * POW3(level) + 2);
+      return level >= 0 && level <= 38 ? (uint64)(10 * POW3(level) + 2) : 0;
    }
 
    int getMaxDGGRSZoneLevel() { return 33; }
@@ -943,10 +943,12 @@ public class RhombicIcosahedral3H : DGGRS
    1, 3, 9, 27, 81, 243, 729, 2187, 6561, 19683,
    59049, 177147, 531441, 1594323, 4782969, 14348907, 43046721, 129140163, 387420489, 1162261467,
    3486784401LL, 10460353203LL, 31381059609LL, 94143178827LL, 282429536481LL, 847288609443LL, 2541865828329LL, 7625597484987LL,
-      22876792454961LL, 68630377364883LL,
-   205891132094649LL, 617673396283947LL, 1853020188851841LL, 5559060566555523LL
+   22876792454961LL, 68630377364883LL,
+   205891132094649LL, 617673396283947LL, 1853020188851841LL, 5559060566555523LL,
+   16677181699666569ULL, 50031545098999707ULL, 150094635296999121ULL,
+   450283905890997363ULL, 1350851717672992089ULL,
+   4052555153018976267ULL, 12157665459056928801ULL
 };
-
 
 public enum I3HNeighbor
 {
@@ -2365,10 +2367,14 @@ private:
       }
    }
 
-   int64 getSubZonesCount(int rDepth)
+   uint64 getSubZonesCount(int rDepth)
    {
-      int64 nHexSubZones = rDepth > 0 ? POW3(rDepth) + POW3((rDepth + 1)/2) + 1 : 1;
-      return (nHexSubZones * nPoints + 5) / 6;
+      if(rDepth > 0 && rDepth <= 40)
+      {
+         uint64 nHexSubZones = POW3(rDepth) + POW3((rDepth + 1) / 2) + 1;
+         return nPoints == 6 ? nHexSubZones : nHexSubZones - nHexSubZones / 6;
+      }
+      return rDepth == 0 ? 1 : 0;
    }
 
    I3HZone getFirstSubZone(int rDepth)
