@@ -78,6 +78,38 @@
                }
             }
          ]
+      },
+      {
+         "Name" : "Slim",
+         "Options" : {
+            "Optimization" : "Size",
+            "PreprocessorDefinitions" : [
+               "IMPORT_STATIC=static",
+               "SLIM_DGG"
+            ],
+            "Libraries" : [
+               "dggalSlim",
+               "ecrtSlim"
+            ],
+            "CompilerOptions" : [
+
+            ],
+            "LibraryDirs" : [
+               "obj/slim.$(PLATFORM)$(COMPILER_SUFFIX)"
+            ],
+            "Compress" : true,
+            "FastMath" : true
+         },
+         "Platforms" : [
+            {
+               "Name" : "linux",
+               "Options" : {
+                  "Libraries" : [
+                     "m"
+                  ]
+               }
+            }
+         ]
       }
    ],
    "Files" : [
@@ -94,7 +126,17 @@
             "index.ec",
             "compact.ec",
             "decompact.ec",
-            "togeo.ec",
+            {
+               "FileName" : "togeo.ec",
+               "Configurations" : [
+                  {
+                     "Name" : "Slim",
+                     "Options" : {
+                        "ExcludeFromBuild" : true
+                     }
+                  }
+               ]
+            },
             "zone.ec"
          ]
       },

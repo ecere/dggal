@@ -21,8 +21,10 @@ LIB_EXPORT C(GlobalFunction) * FUNCTION(canonicalize5x6);
 LIB_EXPORT C(GlobalFunction) * FUNCTION(compactGGGZones);
 LIB_EXPORT C(GlobalFunction) * FUNCTION(latAuthalicToGeodetic);
 LIB_EXPORT C(GlobalFunction) * FUNCTION(latGeodeticToAuthalic);
-LIB_EXPORT C(GlobalFunction) * FUNCTION(readDGGSJSON);
 
+#ifndef DGGAL_SLIM
+LIB_EXPORT C(GlobalFunction) * FUNCTION(readDGGSJSON);
+#endif
 
 
 // Virtual Methods
@@ -186,6 +188,7 @@ LIB_EXPORT int (* HPNUNIQZone_get_level)(const C(HPNUNIQZone) h);
 LIB_EXPORT C(Property) * PROPERTY(HPNUNIQZone, hpZone);
 LIB_EXPORT C(HPZone) (* HPNUNIQZone_get_hpZone)(const C(HPNUNIQZone) h);
 
+#ifndef DGGAL_SLIM
 LIB_EXPORT C(Property) * PROPERTY(JSONSchema, maximum);
 LIB_EXPORT double (* JSONSchema_get_maximum)(const C(JSONSchema) j);
 LIB_EXPORT C(bool) (* JSONSchema_isSet_maximum)(const C(JSONSchema) j);
@@ -223,6 +226,7 @@ LIB_EXPORT C(bool) (* JSONSchema_isSet_xogcpropertySeq)(const C(JSONSchema) j);
 
 LIB_EXPORT C(Property) * PROPERTY(JSONSchema, Default);
 LIB_EXPORT C(bool) (* JSONSchema_isSet_Default)(const C(JSONSchema) j);
+#endif
 
 LIB_EXPORT C(Property) * PROPERTY(Vector3D, length);
 LIB_EXPORT double (* Vector3D_get_length)(const C(Vector3D) * v);
@@ -250,7 +254,11 @@ LIB_EXPORT C(Class) * CO(Z7Zone);
 // enumClass
 LIB_EXPORT C(Class) * CO(CRSRegistry);
 LIB_EXPORT C(Class) * CO(I3HNeighbor);
+
+#ifndef DGGAL_SLIM
 LIB_EXPORT C(Class) * CO(JSONSchemaType);
+#endif
+
 LIB_EXPORT C(Class) * CO(VGCRadialVertex);
 // unitClass
 // systemClass
@@ -266,11 +274,15 @@ LIB_EXPORT C(Class) * CO(Vector3D);
 LIB_EXPORT C(Class) * CO(BCTA3H);
 LIB_EXPORT C(Class) * CO(BarycentricSphericalTriAreaProjection);
 LIB_EXPORT C(Class) * CO(DGGRS);
+
+#ifndef DGGAL_SLIM
 LIB_EXPORT C(Class) * CO(DGGSJSON);
 LIB_EXPORT C(Class) * CO(DGGSJSONDepth);
 LIB_EXPORT C(Class) * CO(DGGSJSONDimension);
 LIB_EXPORT C(Class) * CO(DGGSJSONGrid);
 LIB_EXPORT C(Class) * CO(DGGSJSONShape);
+#endif
+
 LIB_EXPORT C(Class) * CO(GNOSISGlobalGrid);
 LIB_EXPORT C(Class) * CO(GPP3H);
 LIB_EXPORT C(Class) * CO(GoldbergPolyhedraProjection);
@@ -289,7 +301,11 @@ LIB_EXPORT C(Class) * CO(IVEA7H);
 LIB_EXPORT C(Class) * CO(IVEA7H_Z7);
 LIB_EXPORT C(Class) * CO(IVEA9R);
 LIB_EXPORT C(Class) * CO(IVEAProjection);
+
+#ifndef DGGAL_SLIM
 LIB_EXPORT C(Class) * CO(JSONSchema);
+#endif
+
 LIB_EXPORT C(Class) * CO(RI5x6Projection);
 LIB_EXPORT C(Class) * CO(RI7H_Z7);
 LIB_EXPORT C(Class) * CO(RTEA3H);
@@ -372,7 +388,10 @@ LIB_EXPORT void (* F(canonicalize5x6))(const C(Pointd) * _src, C(Pointd) * out);
 LIB_EXPORT void (* F(compactGGGZones))(C(Array) zones, int start, int maxLevel);
 LIB_EXPORT C(Angle) (* F(latAuthalicToGeodetic))(const double * cp /*[2][6]*/, C(Angle) phi);
 LIB_EXPORT C(Angle) (* F(latGeodeticToAuthalic))(const double * cp /*[2][6]*/, C(Angle) phi);
+
+#ifndef DGGAL_SLIM
 LIB_EXPORT C(DGGSJSON) (* F(readDGGSJSON))(C(File) f);
+#endif
 
 
 LIB_EXPORT C(Module) dggal_init(C(Module) fromModule)
@@ -633,11 +652,15 @@ LIB_EXPORT C(Module) dggal_init(C(Module) fromModule)
             M_VTBLID(DGGRS, zoneHasSubZone) = METHOD(DGGRS, zoneHasSubZone)->vid;
       }
       CO(DGGRSZone) = eC_findClass(module, "DGGRSZone");
+
+#ifndef DGGAL_SLIM
       CO(DGGSJSON) = eC_findClass(module, "DGGSJSON");
       CO(DGGSJSONDepth) = eC_findClass(module, "DGGSJSONDepth");
       CO(DGGSJSONDimension) = eC_findClass(module, "DGGSJSONDimension");
       CO(DGGSJSONGrid) = eC_findClass(module, "DGGSJSONGrid");
       CO(DGGSJSONShape) = eC_findClass(module, "DGGSJSONShape");
+#endif
+
       CO(GGGZone) = eC_findClass(module, "GGGZone");
       CO(GNOSISGlobalGrid) = eC_findClass(module, "GNOSISGlobalGrid");
       CO(GPP3H) = eC_findClass(module, "GPP3H");
@@ -720,6 +743,7 @@ LIB_EXPORT C(Module) dggal_init(C(Module) fromModule)
       CO(IVEA7H_Z7) = eC_findClass(module, "IVEA7H_Z7");
       CO(IVEA9R) = eC_findClass(module, "IVEA9R");
       CO(IVEAProjection) = eC_findClass(module, "IVEAProjection");
+#ifndef DGGAL_SLIM
       CO(JSONSchema) = eC_findClass(module, "JSONSchema");
       if(CO(JSONSchema))
       {
@@ -788,6 +812,8 @@ LIB_EXPORT C(Module) dggal_init(C(Module) fromModule)
             JSONSchema_isSet_Default = (void *)PROPERTY(JSONSchema, Default)->IsSet;
       }
       CO(JSONSchemaType) = eC_findClass(module, "JSONSchemaType");
+#endif
+
       CO(Plane) = eC_findClass(module, "Plane");
       if(CO(Plane))
       {
@@ -924,10 +950,11 @@ LIB_EXPORT C(Module) dggal_init(C(Module) fromModule)
       if(FUNCTION(latGeodeticToAuthalic))
          F(latGeodeticToAuthalic) = (void *)FUNCTION(latGeodeticToAuthalic)->function;
 
+#ifndef DGGAL_SLIM
       FUNCTION(readDGGSJSON) = eC_findFunction(module, "readDGGSJSON");
       if(FUNCTION(readDGGSJSON))
          F(readDGGSJSON) = (void *)FUNCTION(readDGGSJSON)->function;
-
+#endif
    }
    else
       printf("Unable to load eC module: %s\n", DGGAL_MODULE_NAME);

@@ -1,0 +1,95 @@
+.PHONY: all objdir cleantarget clean realclean distclean
+
+ifneq ($(V),1)
+.SILENT:
+endif
+
+MODULE := dggal
+BINDING_NAME := dggal
+
+# CORE VARIABLES
+
+VERSION := 0.0.7
+CONFIG := static
+ifndef COMPILER
+COMPILER := default
+endif
+
+# C_BINDINGS_SYMBOLS_PREFIX_ENABLE := y
+
+TARGET_TYPE = staticlib
+
+# INCLUDES
+
+DGGAL_ABSPATH := $(dir $(realpath $(firstword $(MAKEFILE_LIST))))../../
+
+ifndef EC_SDK_SRC
+EC_SDK_SRC := $(DGGAL_ABSPATH)../eC
+endif
+
+export _CF_DIR = $(EC_SDK_SRC)/
+include $(_CF_DIR)crossplatform.mk
+include $(_CF_DIR)$(COMPILER).cf
+
+# POST-INCLUDES VARIABLES
+
+OBJ = obj/$(CONFIG).$(PLATFORM)$(COMPILER_SUFFIX)$(DEBUG_SUFFIX)
+
+SOURCES = $(MODULE).rs
+
+OFLAGS =
+
+PRJ_CFLAGS += $(if $(DEBUG), -g, -Os -ffast-math) $(FPIC) -w -I$(EC_SDK_SRC)/bindings/c -I$(DGGAL_ABSPATH)bindings/c -DEC_STATIC -DDGGAL_SLIM
+
+ifdef C_BINDINGS_SYMBOLS_PREFIX_ENABLE
+PRJ_CFLAGS += -DECPRFX=eC_
+endif
+
+PRJ_CFLAGS += -ffunction-sections -fdata-sections
+
+ifneq ($(COMPILER),wasm)
+   PRJ_CFLAGS += -fno-unwind-tables -fno-asynchronous-unwind-tables
+endif
+
+_OBJECTS = $(_DEP_OBJECTS) $(OBJ)/$(BINDING_NAME)$(O)
+
+OBJECTS = $(_OBJECTS)
+
+SOURCES = $(_DEP_SOURCES) $(BINDING_NAME).c
+
+CBINDING_STATIC_LIB = $(OBJ)/lib$(BINDING_NAME)_cStatic.a
+
+TARGET = $(CBINDING_STATIC_LIB)
+
+all: objdir $(TARGET);
+
+# OBJECT RULES
+
+$(OBJ)/$(BINDING_NAME)$(O): $(BINDING_NAME).c
+	$(CC) $(CFLAGS) $(PRJ_CFLAGS) -c $(call quote_path,$<) -o $(call quote_path,$@)
+
+# TARGETS
+
+objdir:
+	$(call mkdir,$(OBJ))
+
+$(SYMBOLS): | objdir
+$(OBJECTS): | objdir
+
+$(TARGET): $(SOURCES) $(OBJECTS) | objdir
+	$(AR) rcs $(CBINDING_STATIC_LIB) $(_OBJECTS)
+	$(call mkdir,$(DGGAL_ABSPATH)obj/$(PLATFORM)$(COMPILER_SUFFIX)$(DEBUG_SUFFIX)/lib)
+	$(call cp,$(CBINDING_STATIC_LIB),$(DGGAL_ABSPATH)obj/$(PLATFORM)$(COMPILER_SUFFIX)$(DEBUG_SUFFIX)/lib)
+
+cleantarget:
+	$(call rm,$(TARGET))
+
+clean: cleantarget
+	$(call rm,_OBJECTS)
+	$(call rm,$(OBJ)/lib$(BINDING_NAME)_cStatic.a)
+
+realclean: cleantarget
+	$(call rmr,$(OBJ))
+
+distclean:
+	$(_MAKE) -f $(_CF_DIR)Cleanfile distclean distclean_all_subdirs

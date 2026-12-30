@@ -296,7 +296,9 @@ class DGGAL : Application
                case sub: exitCode = subZones(dggrs, zone1, subIndex, options); break;
                case compact: exitCode = compactZones(dggrs, input, options); break;
                case decompact: exitCode = decompactZones(dggrs, input, options); break;
+#ifndef SLIM_DGG
                case togeo: exitCode = convertToGeoJSON(input, options); break;
+#endif
             }
          delete dggrs;
       }

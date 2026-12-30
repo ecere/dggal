@@ -57,6 +57,22 @@
             ],
             "FastMath" : true
          }
+      },
+      {
+         "Name" : "Slim",
+         "Options" : {
+            "Optimization" : "Size",
+            "PreprocessorDefinitions" : [
+               "IMPORT_STATIC=static",
+               "EC_STATIC"
+            ],
+            "TargetType" : "StaticLibrary",
+            "TargetFileName" : "dggalSlim",
+            "Libraries" : [
+
+            ],
+            "FastMath" : true
+         }
       }
    ],
    "Files" : [
@@ -110,6 +126,14 @@
                "Files" : [
                   "dggsJSON.ec",
                   "$(EC_SDK_SRC)/extras/JSONSchema.ec"
+               ],
+               "Configurations" : [
+                  {
+                     "Name" : "Slim",
+                     "Options" : {
+                        "ExcludeFromBuild" : true
+                     }
+                  }
                ]
             },
             {

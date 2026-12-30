@@ -1,0 +1,19 @@
+ifneq ($(V),1)
+.SILENT:
+endif
+
+.PHONY: all clean
+
+all:
+	@echo "Building 32-bit DGGAL (host)..."
+	+$(MAKE) -f Makefile.dggal ARCH=x32
+	@echo "Building WebAssembly (slim) DGGAL..."
+	+COMPILER=wasm $(MAKE) -f Makefile.dggal.slim
+	@echo "Building WebAssembly C bindings to DGGAL..."
+	+cd bindings/c && COMPILER=wasm $(MAKE) -f Makefile.dggal_c.slim
+	@echo "All done!"
+
+clean:
+	+COMPILER=wasm $(MAKE) -f Makefile.dggal.slim clean
+	+cd bindings/c && COMPILER=wasm $(MAKE) -f Makefile.dggal_c.slim clean
+	+cd bindings/c_fn && COMPILER=wasm $(MAKE) -f Makefile.allinone clean
