@@ -27,6 +27,7 @@ def parse_args():
    p.add_argument("--compress", default="lzw")
    p.add_argument("--fields", help="comma-separated list of fields to include in output")
    p.add_argument("--grid-size", default=1e-2, help="grid size for Shapely union when merging vector output")
+   p.add_argument("--wrap", action="store_true", help="wrap antimeridian-crossing extents into [-180, 180] instead of overflowing past 180")
    return p.parse_args()
 
 def main():
@@ -61,7 +62,8 @@ def main():
          nodata=args.nodata,
          compress=args.compress,
          debug=args.debug,
-         fields=out_fields
+         fields=out_fields,
+         wrap_antimeridian=args.wrap
       )
       logging.info("done: elapsed=%.1f s", result["elapsed_seconds"])
 

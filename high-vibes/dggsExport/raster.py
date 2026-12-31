@@ -45,14 +45,28 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(message)s")
 logger = logging.getLogger(__name__)
 
 # geometry helpers
-def compute_store_extent(store: DGGSDataStore, root_level: int, bbox: Optional[Tuple[float, float, float, float]] = None) -> Tuple[float, float, float, float]:
+def compute_store_extent(
+   store: DGGSDataStore,
+   root_level: int,
+   bbox: Optional[Tuple[float, float, float, float]] = None,
+   wrap_antimeridian: bool = False
+) -> Tuple[float, float, float, float]:
    if bbox is not None:
-      logger.info("compute_store_extent using explicit bbox=%s", bbox)
-      return bbox
+      min_lat, min_lon, max_lat, max_lon = bbox
+      if max_lon < min_lon:
+         if wrap_antimeridian:
+            min_lon, max_lon = -180.0, 180.0
+         else:
+            max_lon += 360.0
+      logger.info("compute_store_extent using explicit bbox=(%.6f, %.6f, %.6f, %.6f)", min_lat, min_lon, max_lat, max_lon)
+      return (min_lat, min_lon, max_lat, max_lon)
 
    dggrs = store.dggrs
-   min_lat, min_lon = 90.0, 180.0
-   max_lat, max_lon = -90.0, -180.0
+   min_lat, max_lat = 90.0, -90.0
+   std_min_lon, std_max_lon = 180.0, -180.0
+   am_min_lon, am_max_lon = 360.0, 0.0
+   has_antimeridian = False
+   has_prime_meridian = False
    found = False
    pkgs_checked = 0
    pkgs_existing = 0
@@ -71,28 +85,52 @@ def compute_store_extent(store: DGGSDataStore, root_level: int, bbox: Optional[T
          dggrs.getZoneWGS84Extent(rz, ext)
          ll_lon = float(ext.ll.lon)
          ur_lon = float(ext.ur.lon)
-         if ur_lon < ll_lon:
-            min_lon = -180.0
-            max_lon = 180.0
+         ll_lat = float(ext.ll.lat)
+         ur_lat = float(ext.ur.lat)
+
+         if ur_lat >= 89.9 or ll_lat <= -89.9:
+            has_antimeridian = True
+            has_prime_meridian = True
+            std_min_lon, std_max_lon = -180.0, 180.0
+         elif ur_lon < ll_lon:
+            has_antimeridian = True
+            std_min_lon, std_max_lon = -180.0, 180.0
+            am_min_lon = min(am_min_lon, ll_lon)
+            am_max_lon = max(am_max_lon, ur_lon + 360.0)
          else:
-            min_lon = min(min_lon, ll_lon)
-            max_lon = max(max_lon, ur_lon)
-         min_lat = min(min_lat, float(ext.ll.lat))
-         max_lat = max(max_lat, float(ext.ur.lat))
+            if ll_lon < 0.0 and ur_lon > 0.0:
+               has_prime_meridian = True
+            std_min_lon = min(std_min_lon, ll_lon)
+            std_max_lon = max(std_max_lon, ur_lon)
+            ll_360 = ll_lon + 360.0 if ll_lon < 0.0 else ll_lon
+            ur_360 = ur_lon + 360.0 if ur_lon < 0.0 else ur_lon
+            am_min_lon = min(am_min_lon, ll_360)
+            am_max_lon = max(am_max_lon, ur_360)
+
+         min_lat = min(min_lat, ll_lat)
+         max_lat = max(max_lat, ur_lat)
          found = True
          roots_found += 1
 
-   logger.info(
-      "compute_store_extent root_level=%d pkgs_checked=%d pkgs_existing=%d roots_found=%d found=%s extent=(%.6f, %.6f, %.6f, %.6f)",
-      root_level, pkgs_checked, pkgs_existing, roots_found, found, min_lat, min_lon, max_lat, max_lon
-   )
-
    if not found:
       return (-90.0, -180.0, 90.0, 180.0)
+
+   use_shifted = has_antimeridian and not has_prime_meridian and not wrap_antimeridian
+   if use_shifted:
+      min_lon, max_lon = am_min_lon, am_max_lon
+   else:
+      min_lon, max_lon = std_min_lon, std_max_lon
+
    min_lat = -90.0 if abs(min_lat + 90.0) < 1e-9 else max(-90.0, min_lat)
-   min_lon = -180.0 if abs(min_lon + 180.0) < 1e-9 else max(-180.0, min_lon)
    max_lat = 90.0 if abs(max_lat - 90.0) < 1e-9 else min(90.0, max_lat)
-   max_lon = 180.0 if abs(max_lon - 180.0) < 1e-9 else min(180.0, max_lon)
+   if not use_shifted:
+      min_lon = -180.0 if abs(min_lon + 180.0) < 1e-9 else max(-180.0, min_lon)
+      max_lon = 180.0 if abs(max_lon - 180.0) < 1e-9 else min(180.0, max_lon)
+
+   logger.info(
+      "compute_store_extent root_level=%d pkgs_checked=%d pkgs_existing=%d roots_found=%d extent=(%.6f, %.6f, %.6f, %.6f)",
+      root_level, pkgs_checked, pkgs_existing, roots_found, min_lat, min_lon, max_lat, max_lon
+   )
    return (min_lat, min_lon, max_lat, max_lon)
 
 def compute_raster_dimensions(dggrs, level: int, extent: Tuple[float, float, float, float]) -> Tuple[float, float, int, int, object]:
@@ -111,6 +149,10 @@ def compute_raster_dimensions(dggrs, level: int, extent: Tuple[float, float, flo
       width = max(1, int(math.ceil(span_lon / approx_deg)))
       height = max(1, int(math.ceil(span_lat / approx_deg)))
       deg_per_pixel = min(span_lon / width, span_lat / height)
+      if abs(span_lon - 360.0) < 1e-9:
+         deg_per_pixel = span_lon / width
+         height = min(height, int(math.floor(span_lat / deg_per_pixel)))
+         height = max(1, height)
 
    transform = from_origin(min_lon, max_lat, deg_per_pixel, deg_per_pixel)
    return meters_per_subzone, deg_per_pixel, width, height, transform
@@ -197,6 +239,9 @@ def _paint_worker(shm_zone_name: str, shm_out_name: str,
    nod = nodata
 
    for lon_min, lon_max in lon_ranges:
+      if origin_lon > 0.0 and lon_max <= 0.0:
+         lon_min += 360.0
+         lon_max += 360.0
       min_x = max(0, int(math.floor((lon_min - origin_lon) / deg_per_pixel)))
       max_x = min(width - 1, int(math.ceil((lon_max - origin_lon) / deg_per_pixel)) - 1)
       if max_x < min_x:
@@ -239,7 +284,6 @@ def _paint_worker(shm_zone_name: str, shm_out_name: str,
    shm_zone.close()
    shm_out.close()
    return None
-
 
 # per-package worker: reconstruct store and DGGRSZone from ids inside worker
 def _paint_package_worker(pkg_path: str,
@@ -293,7 +337,8 @@ def _paint_package_worker(pkg_path: str,
 def rasterize_to_geotiff(store: DGGSDataStore, level: int, outfile: str, workers: int = 8,
    nodata: float = np.finfo(np.float32).max, compress: str = "lzw",
    debug: bool = False, max_packages: int = 0, fields: Optional[List[str]] = None,
-   bbox: Optional[Tuple[float, float, float, float]] = None) -> dict:
+   bbox: Optional[Tuple[float, float, float, float]] = None,
+   wrap_antimeridian: bool = False) -> dict:
 
    start = time.time()
    logger.info("rasterize start level=%d workers=%d", level, workers)
@@ -303,7 +348,7 @@ def rasterize_to_geotiff(store: DGGSDataStore, level: int, outfile: str, workers
    root_level = max(0, level - depth)
    target_depth = level - root_level
 
-   extent = compute_store_extent(store, root_level, bbox=bbox)
+   extent = compute_store_extent(store, root_level, bbox=bbox, wrap_antimeridian=wrap_antimeridian)
    origin_lon, origin_lat = extent[1], extent[2]
    meters_per_subzone, deg_per_pixel, width, height, transform = compute_raster_dimensions(dggrs, level, extent)
 
