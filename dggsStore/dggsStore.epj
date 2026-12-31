@@ -4,7 +4,10 @@
    "Options" : {
       "Warnings" : "All",
       "TargetType" : "SharedLibrary",
-      "TargetFileName" : "dggsStore"
+      "TargetFileName" : "dggsStore",
+      "Libraries" : [
+         "z"
+      ]
    },
    "Configurations" : [
       {
@@ -16,7 +19,8 @@
                "_DEBUG"
             ],
             "Libraries" : [
-               "ecrt"
+               "ecrt",
+               "z"
             ],
             "FastMath" : false
          }
@@ -27,7 +31,8 @@
             "Debug" : true,
             "Optimization" : "Speed",
             "Libraries" : [
-               "ecrt"
+               "ecrt",
+               "z"
             ],
             "FastMath" : true
          }

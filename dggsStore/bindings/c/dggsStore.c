@@ -5,6 +5,7 @@
 LIB_EXPORT C(GlobalFunction) * FUNCTION(makeDGGSJSONBlob);
 LIB_EXPORT C(GlobalFunction) * FUNCTION(makeDGGSJSONDepth);
 LIB_EXPORT C(GlobalFunction) * FUNCTION(read_package_root_ids_from_sqlite);
+LIB_EXPORT C(GlobalFunction) * FUNCTION(toBlob);
 LIB_EXPORT C(GlobalFunction) * FUNCTION(ubjson_decode);
 LIB_EXPORT C(GlobalFunction) * FUNCTION(ubjson_encode);
 
@@ -107,6 +108,7 @@ LIB_EXPORT C(Class) * CO(PackageDB);
 LIB_EXPORT C(FieldValue) (* FPTR(makeDGGSJSONBlob))(constString dggrsUri, constString zoneText, C(Map) fieldsMap);
 LIB_EXPORT C(FieldValue) (* FPTR(makeDGGSJSONDepth))(int d, int countCentroids, C(Array) sampledValues);
 LIB_EXPORT C(Array) (* FPTR(read_package_root_ids_from_sqlite))(const char * pkg_path_cstr, int limit);
+LIB_EXPORT C(Array) (* FPTR(toBlob))(const C(FieldValue) * obj, C(bool) compress);
 LIB_EXPORT C(bool) (* FPTR(ubjson_decode))(C(FieldValue) * contents, const byte * data, uint64 len);
 LIB_EXPORT C(bool) (* FPTR(ubjson_encode))(const C(FieldValue) * fv, C(Array) out, C(bool) use_typed_containers, C(bool) use_counted_containers);
 
@@ -260,6 +262,10 @@ LIB_EXPORT C(Module) dggsStore_init(C(Module) fromModule)
       FUNCTION(read_package_root_ids_from_sqlite) = eC_findFunction(module, "read_package_root_ids_from_sqlite");
       if(FUNCTION(read_package_root_ids_from_sqlite))
          FPTR(read_package_root_ids_from_sqlite) = (void *)FUNCTION(read_package_root_ids_from_sqlite)->function;
+
+      FUNCTION(toBlob) = eC_findFunction(module, "toBlob");
+      if(FUNCTION(toBlob))
+         FPTR(toBlob) = (void *)FUNCTION(toBlob)->function;
 
       FUNCTION(ubjson_decode) = eC_findFunction(module, "ubjson_decode");
       if(FUNCTION(ubjson_decode))

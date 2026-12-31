@@ -71,9 +71,9 @@ typedef C(Instance) C(DGGSDataStore);
 typedef C(SQLiteDB) C(PackageDB);
 // end -- moved backwards outputs
 typedef struct C(BaseZoneEntry) C(BaseZoneEntry);
-typedef C(Array) T(Array, BaseZoneEntry);
 typedef C(Array) T(Array, DGGRSZone);
 typedef C(Array) T(Array, String);
+typedef C(Array) T(Array, BaseZoneEntry);
 struct C(BaseZoneEntry)
 {
    C(DGGRSZone) baseZone;
@@ -144,6 +144,7 @@ extern THIS_LIB_IMPORT C(bool) (* PackageDB_zoneExists)(C(PackageDB) __this, C(D
 extern THIS_LIB_IMPORT C(FieldValue) (FDCL(makeDGGSJSONBlob))(constString dggrsUri, constString zoneText, C(Map) fieldsMap);
 extern THIS_LIB_IMPORT C(FieldValue) (FDCL(makeDGGSJSONDepth))(int d, int countCentroids, C(Array) sampledValues);
 extern THIS_LIB_IMPORT C(Array) (FDCL(read_package_root_ids_from_sqlite))(const char * pkg_path_cstr, int limit);
+extern THIS_LIB_IMPORT C(Array) (FDCL(toBlob))(const C(FieldValue) * obj, C(bool) compress);
 extern THIS_LIB_IMPORT C(bool) (FDCL(ubjson_decode))(C(FieldValue) * contents, const byte * data, uint64 len);
 extern THIS_LIB_IMPORT C(bool) (FDCL(ubjson_encode))(const C(FieldValue) * fv, C(Array) out, C(bool) use_typed_containers, C(bool) use_counted_containers);
 

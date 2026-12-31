@@ -123,7 +123,7 @@ static bool ensureDirs(const String dirPath)
    return result;
 }
 
-Array<byte> toBlob(const FieldValue obj, bool compress)
+public Array<byte> toBlob(const FieldValue obj, bool compress)
 {
    Array<byte> result = null;
    Array<byte> ub { minAllocSize = 65536 };
