@@ -47,6 +47,14 @@ public:
    int maxRefinementLevel;
    int groupSize;
    String title, description, version;
+
+   ~DGGSStoreConfig()
+   {
+      delete dggrs;
+      delete title;
+      delete description;
+      delete version;
+   }
 }
 
 public struct BaseZoneEntry
@@ -602,12 +610,20 @@ public:
    int group0Size;
    Mutex writeMutex { };
 
+   ~DGGSDataStore()
+   {
+      delete config;
+      delete dggrs;
+      delete dataRoot;
+      delete collection;
+      fields.Free();
+   }
+
    DGGSDataStore ::init(const String data_root, const String collection_name, DGGSStoreConfig cfg)
    {
       DGGSDataStore store { };
       char cfgPath[MAX_LOCATION];
       File f;
-      DGGSStoreConfig cfgObj;
       bool ok = true;
 
       store.dataRoot = CopyString(data_root);
@@ -644,7 +660,8 @@ public:
          if(f)
          {
             JSONParser parser { f = f };
-            cfgObj = DGGSStoreConfig { };
+            DGGSStoreConfig cfgObj = null;
+
             if(parser.GetObject(class(DGGSStoreConfig), &cfgObj) == success)
                store.config = cfgObj;
             else
@@ -732,12 +749,11 @@ public:
       char attrPath[MAX_LOCATION];
       char samplePkgPath[MAX_LOCATION];
       int i;
-      bool foundSample;
-      Array<String> filtered { };
+      bool foundSample = false;
 
       samplePkgPath[0] = '\0';
-      fields = null;
-      foundSample = false;
+
+      if(fields) { fields.Free(); delete fields; }
 
       // Prefer collection-level attributes.sqlite
       strcpy(attrPath, collectionDir);
@@ -751,7 +767,6 @@ public:
             SQLiteStmt stmt { db = db };
 
             db.lockingMode = "NORMAL";
-
             stmt.query = "SELECT name FROM sqlite_master WHERE type='table' AND name='attributes'";
 
             if(stmt.step() == rowReady)
@@ -760,6 +775,8 @@ public:
                if(stmt.queryf("PRAGMA table_info(attributes)"))
                {
                   Array<String> cols { };
+                  Array<String> filtered { };
+
                   while(stmt.step() == rowReady)
                      cols.Add(CopyString(stmt.column_text(1)));
 
@@ -770,72 +787,83 @@ public:
                      if(c != null && strcmp(c, "feature_id") != 0)
                         filtered.Add(CopyString(cols[i]));
                   }
-                  if(filtered.count > 0) fields = filtered;
+                  cols.Free();
+                  delete cols;
+
+                  if(filtered.count > 0)
+                     fields = filtered;
+                  else
+                     delete filtered;
                }
             }
             delete stmt;
             delete db;
          }
          isVector = true;
-         return;
       }
-
-      // attributes.sqlite not present -> inspect files in collectionDir using FileListing
-      foundSample = findFirstSqlite(collectionDir, samplePkgPath);
-      // PrintLn("_compute_fields: foundSample=", foundSample, " samplePkgPath='", samplePkgPath, "'");
-
-      if(foundSample)
+      else
       {
-         Array<String> rootIds { };
-         rootIds = read_package_root_ids_from_sqlite(samplePkgPath, 1);
-         if(rootIds != null && rootIds.count > 0)
+         // attributes.sqlite not present -> inspect files in collectionDir using FileListing
+         foundSample = findFirstSqlite(collectionDir, samplePkgPath);
+         // PrintLn("_compute_fields: foundSample=", foundSample, " samplePkgPath='", samplePkgPath, "'");
+
+         if(foundSample)
          {
-            SQLiteDB db = SQLiteDB::open(null, samplePkgPath, true, false);
-            if(db)
+            Array<String> rootIds = read_package_root_ids_from_sqlite(samplePkgPath, 1);
+            if(rootIds != null)
             {
-               SQLiteStmt stmt { db = db };
-
-               db.lockingMode = "NORMAL";
-
-               stmt.query = "SELECT data FROM zone_data WHERE root_zone_id = ?";
+               if(rootIds.count > 0)
                {
-                  String sampleRoot = rootIds[0];
-                  stmt.bind_text(1, sampleRoot);
-                  if(stmt.step() == rowReady)
+                  SQLiteDB db = SQLiteDB::open(null, samplePkgPath, true, false);
+                  if(db)
                   {
-                     const byte *blob = (const byte *)stmt.column_blob(0);
-                     int blobBytes = stmt.column_bytes(0);
+                     SQLiteStmt stmt { db = db };
 
-                     if(blob != null && blobBytes > 0)
+                     db.lockingMode = "NORMAL";
+                     stmt.query = "SELECT data FROM zone_data WHERE root_zone_id = ?";
                      {
-                        // use the explicit type/m map access pattern
-                        FieldValue decoded { };
-
-                        // PrintLn("Reading ", sampleRoot, " from ", samplePkgPath);
-
-                        if(decode_blob(blob, blobBytes, decoded) && decoded.type.type == map)
+                        String sampleRoot = rootIds[0];
+                        stmt.bind_text(1, sampleRoot);
+                        if(stmt.step() == rowReady)
                         {
-                           FieldValue fv = decoded.m["values"];
-                           if(fv.type.type == map)
+                           const byte *blob = (const byte *)stmt.column_blob(0);
+                           int blobBytes = stmt.column_bytes(0);
+
+                           if(blob != null && blobBytes > 0)
                            {
-                              Array<String> keys = Array<String> { minAllocSize = fv.m.count };
-                              for(v : fv.m)
-                                 keys.Add(CopyString(&v));
-                              if(keys.count > 0) fields = keys;
+                              // use the explicit type/m map access pattern
+                              FieldValue decoded { };
+                              // use the explicit type/m map access pattern
+
+                              if(decode_blob(blob, blobBytes, decoded) && decoded.type.type == map)
+                              {
+                                 FieldValue fv = decoded.m["values"];
+                                 if(fv.type.type == map)
+                                 {
+                                    Array<String> keys { minAllocSize = fv.m.count };
+                                    for(v : fv.m)
+                                       keys.Add(CopyString(&v));
+                                    if(keys.count > 0)
+                                       fields = keys;
+                                    else
+                                       delete keys;
+                                 }
+                              }
+
+                              decoded.OnFree();
                            }
                         }
-
-                        decoded.OnFree();
                      }
+                     delete stmt;
+                     delete db;
                   }
                }
-               delete stmt;
-               delete db;
+               rootIds.Free();
+               delete rootIds;
             }
          }
+         isVector = false;
       }
-
-      isVector = false;
    }
 
    // ---------------- Grouping logic ----------------
@@ -900,10 +928,12 @@ public:
          int group_end;
          char filename[MAX_LOCATION], pkgPath[MAX_LOCATION];
          int i;
+         bool freeAncestors = false;
 
          if(!base_ancestor_list)
          {
             base_ancestor_list = _compute_ancestral_group_base_list(zone);
+            freeAncestors = true;
             //PrintLn("DGGRS: ", dggrs._class.name, " Computed the list with count = ", base_ancestor_list.count);
          }
          else
@@ -935,6 +965,13 @@ public:
          for(i = 0; i < base_texts.count - 1; i++)
             PathCat(pkgPath, base_texts[i]);
          PathCat(pkgPath, filename);
+
+         base_texts.Free();
+         delete base_texts;
+
+         if(freeAncestors)
+            delete base_ancestor_list;
+
          return CopyString(pkgPath);
       }
       return null;
@@ -1517,199 +1554,195 @@ private:
 
    void aggregateLevel0Depths(int numFields, const char **fieldNames, const String dggrsUri, Array<byte> rawBuf)
    {
-      int dStart = Min(depth, maxRefinementLevel);
       Array<BaseZoneEntry> lvl0Bases = listBases(0, false, wholeWorld);
-      Array<CachedChildPacket> cache { };
-      HashMap<DGGRSZone, uint> childIndex { initSize = 600000 };
-      int wLen = 0;
-      const double *weights = getChildrenWeights(dggrs, &wLen);
-      int f, d;
-
-      if(!lvl0Bases)
+      if(lvl0Bases)
       {
-         delete childIndex;
-         delete cache;
-         return;
-      }
+         int dStart = Min(depth, maxRefinementLevel);
+         Array<CachedChildPacket> cache { };
+         HashMap<DGGRSZone, uint> childIndex { initSize = 600000 };
+         int wLen = 0;
+         const double *weights = getChildrenWeights(dggrs, &wLen);
+         int f, d;
 
-      for(bEntry : lvl0Bases)
-      {
-         String pkg0 = compute_package_path_for_root_zone(bEntry.baseZone, bEntry.baseAncestors);
-         if(pkg0)
+         for(bEntry : lvl0Bases)
          {
-            Array<double> **dVals = new Array<double> *[dStart + 1];
-            Array<uint64> **dValid = new Array<uint64> *[dStart + 1];
-            bool **dNulls = new bool *[dStart + 1];
-            bool okStart = false;
+            String pkg0 = compute_package_path_for_root_zone(bEntry.baseZone, bEntry.baseAncestors);
+            if(pkg0)
+            {
+               Array<double> **dVals = new Array<double> *[dStart + 1];
+               Array<uint64> **dValid = new Array<uint64> *[dStart + 1];
+               bool **dNulls = new bool *[dStart + 1];
+               bool okStart = false;
 
-            for(d = 0; d <= dStart; d++)
-            {
-               dVals[d] = new Array<double>[numFields];
-               dValid[d] = new Array<uint64>[numFields];
-               dNulls[d] = new bool[numFields];
-               for(f = 0; f < numFields; f++)
+               for(d = 0; d <= dStart; d++)
                {
-                  dVals[d][f] = { };
-                  dValid[d][f] = { };
-                  dNulls[d][f] = false;
-               }
-            }
-
-            if(maxRefinementLevel > depth)
-            {
-               okStart = aggregateFromChildren(bEntry.baseZone, dStart, numFields, fieldNames,
-                  rawBuf, cache, dVals[dStart], dValid[dStart], dNulls[dStart]);
-            }
-            else if(FileExists(pkg0).isFile)
-            {
-               PackageDB db0 = PackageDB::openPackage(pkg0, false);
-               if(db0)
-               {
-                  bool *fPres = new bool[numFields];
+                  dVals[d] = new Array<double>[numFields];
+                  dValid[d] = new Array<uint64>[numFields];
+                  dNulls[d] = new bool[numFields];
                   for(f = 0; f < numFields; f++)
-                     fPres[f] = false;
-                  okStart = db0.readZoneValues(dggrs, bEntry.baseZone, rawBuf, dStart,
-                     numFields, fieldNames, dVals[dStart], dValid[dStart], fPres);
-                  for(f = 0; f < numFields; f++)
-                     if(fPres[f] && dValid[dStart][f].count > 0)
-                        dNulls[dStart][f] = true;
-                  delete fPres;
-                  delete db0;
-               }
-            }
-
-            if(okStart)
-            {
-               Map<String, Array<FieldValue>> fieldsMap { };
-               Map<DGGRSZone, FieldValue> batchMap { };
-               bool anyField = false;
-
-               for(d = dStart - 1; d >= 0; d--)
-               {
-                  Array<DGGRSZone> subsParent = dggrs.getSubZones(bEntry.baseZone, d);
-                  Array<DGGRSZone> subsChild = dggrs.getSubZones(bEntry.baseZone, d + 1);
-                  if(subsParent && subsChild)
                   {
-                     uint pCnt = subsParent.count;
-                     uint cCnt = subsChild.count;
-                     uint nWords = (pCnt + 63) >> 6;
-                     uint i;
+                     dVals[d][f] = { };
+                     dValid[d][f] = { };
+                     dNulls[d][f] = false;
+                  }
+               }
 
-                     childIndex.RemoveAll();
-                     for(i = 0; i < cCnt; i++)
-                        childIndex[subsChild[i]] = i;
+               if(maxRefinementLevel > depth)
+               {
+                  okStart = aggregateFromChildren(bEntry.baseZone, dStart, numFields, fieldNames,
+                     rawBuf, cache, dVals[dStart], dValid[dStart], dNulls[dStart]);
+               }
+               else if(FileExists(pkg0).isFile)
+               {
+                  PackageDB db0 = PackageDB::openPackage(pkg0, false);
+                  if(db0)
+                  {
+                     bool *fPres = new bool[numFields];
+                     for(f = 0; f < numFields; f++)
+                        fPres[f] = false;
+                     okStart = db0.readZoneValues(dggrs, bEntry.baseZone, rawBuf, dStart,
+                        numFields, fieldNames, dVals[dStart], dValid[dStart], fPres);
+                     for(f = 0; f < numFields; f++)
+                        if(fPres[f] && dValid[dStart][f].count > 0)
+                           dNulls[dStart][f] = true;
+                     delete fPres;
+                     delete db0;
+                  }
+               }
 
+               if(okStart)
+               {
+                  Map<String, Array<FieldValue>> fieldsMap { };
+                  Map<DGGRSZone, FieldValue> batchMap { };
+                  bool anyField = false;
+
+                  for(d = dStart - 1; d >= 0; d--)
+                  {
+                     Array<DGGRSZone> subsParent = dggrs.getSubZones(bEntry.baseZone, d);
+                     Array<DGGRSZone> subsChild = dggrs.getSubZones(bEntry.baseZone, d + 1);
+                     if(subsParent && subsChild)
                      {
-                        HashMapIterator<DGGRSZone, uint> it { map = childIndex };
+                        uint pCnt = subsParent.count;
+                        uint cCnt = subsChild.count;
+                        uint nWords = (pCnt + 63) >> 6;
+                        uint i;
 
-                        for(f = 0; f < numFields; f++)
+                        childIndex.RemoveAll();
+                        for(i = 0; i < cCnt; i++)
+                           childIndex[subsChild[i]] = i;
+
                         {
-                           if(dVals[d + 1][f].count > 0)
+                           HashMapIterator<DGGRSZone, uint> it { map = childIndex };
+
+                           for(f = 0; f < numFields; f++)
                            {
-                              bool fieldNulls = false;
-                              dVals[d][f].size = pCnt;
-                              dValid[d][f].size = nWords;
-                              if(nWords > 0)
-                                 memset(dValid[d][f].array, 0, nWords * sizeof(uint64));
-
-                              for(i = 0; i < pCnt; i++)
+                              if(dVals[d + 1][f].count > 0)
                               {
-                                 DGGRSZone chBuf[13];
-                                 int nCh = dggrs.getZoneChildren(subsParent[i], chBuf);
-                                 double sum = 0.0, wSum = 0.0;
-                                 int ci;
+                                 bool fieldNulls = false;
+                                 dVals[d][f].size = pCnt;
+                                 dValid[d][f].size = nWords;
+                                 if(nWords > 0)
+                                    memset(dValid[d][f].array, 0, nWords * sizeof(uint64));
 
-                                 for(ci = 0; ci < nCh; ci++)
+                                 for(i = 0; i < pCnt; i++)
                                  {
-                                    if(it.Index(chBuf[ci], false))
+                                    DGGRSZone chBuf[13];
+                                    int nCh = dggrs.getZoneChildren(subsParent[i], chBuf);
+                                    double sum = 0.0, wSum = 0.0;
+                                    int ci;
+
+                                    for(ci = 0; ci < nCh; ci++)
                                     {
-                                       uint idx = it.data;
-                                       uint word = idx >> 6;
-                                       uint64 bit = 1ULL << (idx & 63);
-                                       bool ok = (!dValid[d + 1][f].count) ||
-                                                 (word < dValid[d + 1][f].count && (dValid[d + 1][f][word] & bit));
-                                       if(ok && idx < dVals[d + 1][f].count)
+                                       if(it.Index(chBuf[ci], false))
                                        {
-                                          double w = (weights && ci < wLen) ? weights[ci] : 1.0;
-                                          sum += dVals[d + 1][f][idx] * w;
-                                          wSum += w;
+                                          uint idx = it.data;
+                                          uint word = idx >> 6;
+                                          uint64 bit = 1ULL << (idx & 63);
+                                          bool ok = (!dValid[d + 1][f].count) ||
+                                                    (word < dValid[d + 1][f].count && (dValid[d + 1][f][word] & bit));
+                                          if(ok && idx < dVals[d + 1][f].count)
+                                          {
+                                             double w = (weights && ci < wLen) ? weights[ci] : 1.0;
+                                             sum += dVals[d + 1][f][idx] * w;
+                                             wSum += w;
+                                          }
                                        }
                                     }
-                                 }
 
-                                 if(wSum > 0.0)
-                                 {
-                                    dVals[d][f][i] = sum / wSum;
-                                    dValid[d][f][i >> 6] |= (1ULL << (i & 63));
+                                    if(wSum > 0.0)
+                                    {
+                                       dVals[d][f][i] = sum / wSum;
+                                       dValid[d][f][i >> 6] |= (1ULL << (i & 63));
+                                    }
+                                    else
+                                    {
+                                       dVals[d][f][i] = 0.0;
+                                       fieldNulls = true;
+                                    }
                                  }
-                                 else
-                                 {
-                                    dVals[d][f][i] = 0.0;
-                                    fieldNulls = true;
-                                 }
+                                 dNulls[d][f] = fieldNulls;
                               }
-                              dNulls[d][f] = fieldNulls;
                            }
                         }
                      }
+                     delete subsParent;
+                     delete subsChild;
                   }
-                  delete subsParent;
-                  delete subsChild;
-               }
 
-               for(f = 0; f < numFields; f++)
-               {
-                  if(dVals[dStart][f].count > 0)
+                  for(f = 0; f < numFields; f++)
                   {
-                     Array<FieldValue> depthEntries { size = dStart + 1 };
-                     String fKey = CopyString(fields[f]);
-                     for(d = 0; d <= dStart; d++)
+                     if(dVals[dStart][f].count > 0)
                      {
-                        uint cnt = dVals[d][f].count;
-                        depthEntries[d] = makeDepthEntryFromArrays(d, cnt, dVals[d][f], dValid[d][f], dNulls[d][f]);
+                        Array<FieldValue> depthEntries { size = dStart + 1 };
+                        for(d = 0; d <= dStart; d++)
+                        {
+                           uint cnt = dVals[d][f].count;
+                           depthEntries[d] = makeDepthEntryFromArrays(d, cnt, dVals[d][f], dValid[d][f], dNulls[d][f]);
+                        }
+                        fieldsMap[fields[f]] = depthEntries;
+                        anyField = true;
                      }
-                     fieldsMap[fKey] = depthEntries;
-                     anyField = true;
                   }
+
+                  if(anyField)
+                  {
+                     char rzText[256];
+                     FieldValue blobVal;
+                     dggrs.getZoneTextID(bEntry.baseZone, rzText);
+                     blobVal = makeDGGSJSONBlob(dggrsUri, rzText, fieldsMap);
+                     batchMap[bEntry.baseZone] = blobVal;
+                     writeZoneBatch(bEntry.baseZone, batchMap, bEntry.baseAncestors, pkg0, false);
+                  }
+
+                  batchMap.Free();
+                  delete batchMap;
+                  delete fieldsMap;
                }
 
-               if(anyField)
+               for(d = 0; d <= dStart; d++)
                {
-                  char rzText[256];
-                  FieldValue blobVal;
-                  dggrs.getZoneTextID(bEntry.baseZone, rzText);
-                  blobVal = makeDGGSJSONBlob(dggrsUri, rzText, fieldsMap);
-                  batchMap[bEntry.baseZone] = blobVal;
-                  writeZoneBatch(bEntry.baseZone, batchMap, bEntry.baseAncestors, pkg0, false);
+                  for(f = 0; f < numFields; f++)
+                  {
+                     delete dVals[d][f];
+                     delete dValid[d][f];
+                  }
+                  delete dVals[d];
+                  delete dValid[d];
+                  delete dNulls[d];
                }
-
-               batchMap.Free();
-               delete batchMap;
-               delete fieldsMap;
+               delete dVals;
+               delete dValid;
+               delete dNulls;
             }
-
-            for(d = 0; d <= dStart; d++)
-            {
-               for(f = 0; f < numFields; f++)
-               {
-                  delete dVals[d][f];
-                  delete dValid[d][f];
-               }
-               delete dVals[d];
-               delete dValid[d];
-               delete dNulls[d];
-            }
-            delete dVals;
-            delete dValid;
-            delete dNulls;
+            delete pkg0;
+            delete bEntry.baseAncestors;
          }
-         delete pkg0;
-         delete bEntry.baseAncestors;
-      }
 
-      delete childIndex;
-      delete cache;
-      delete lvl0Bases;
+         delete childIndex;
+         cache.Free();
+         delete cache;
+         delete lvl0Bases;
+      }
    }
 
    void aggregateRootLevelStep(int targetRootLvl, int numFields,
@@ -1728,6 +1761,7 @@ private:
          {
             Array<CachedChildPacket> cache { };
             processBaseEntry(nextBases[0], targetRootLvl, numFields, fieldNames, dggrsUri, rawBuf, cache);
+            cache.Free();
             delete cache;
          }
          else
@@ -2020,18 +2054,12 @@ private:
                char rzText[256];
                FieldValue blobVal;
 
-               for(f = 0; f < numFields; f++)
-               {
-                  if(outVals[f].count > 0)
-                  {
-                     Array<FieldValue> depthEntries { size = 1 };
-                     String fKey = CopyString(fields[f]);
-                     depthEntries[0] = makeDepthEntryFromArrays(depth, tcnt, outVals[f], outValid[f], outHasNulls[f]);
-                     fieldsMap[fKey] = depthEntries;
-                  }
-               }
-
                dggrs.getZoneTextID(targetRz, rzText);
+
+               for(f = 0; f < numFields; f++)
+                  if(outVals[f].count > 0)
+                     fieldsMap[fields[f]] = { [ makeDepthEntryFromArrays(depth, tcnt, outVals[f], outValid[f], outHasNulls[f]) ] };
+
                blobVal = makeDGGSJSONBlob(dggrsUri, rzText, fieldsMap);
                batchMap[targetRz] = blobVal;
                delete fieldsMap;

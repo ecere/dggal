@@ -275,7 +275,8 @@ static bool ubjson_parse_value_ex(FieldValue contents, const byte *data, uint64 
                   if (!have_count && *pos < len && data[*pos] == '}') { (*pos)++; break; }
                   if (read_ubjson_length(data, len, pos, &slen) && slen >= 0 && can_read(*pos, (uint64)slen, len))
                   {
-                     char *key = new char[(uint64)slen + 1];
+                     char stackKey[256];
+                     char *key = (slen < sizeof(stackKey)) ? stackKey : new char[(uint64)slen + 1];
                      FieldValue val { };
                      memcpy(key, data + *pos, (uint64)slen);
                      key[slen] = '\0';
@@ -286,10 +287,9 @@ static bool ubjson_parse_value_ex(FieldValue contents, const byte *data, uint64 
                         i++;
                      }
                      else
-                     {
-                        delete key;
                         ok = false;
-                     }
+                     if (key != stackKey)
+                        delete key;
                   }
                   else
                      ok = false;
